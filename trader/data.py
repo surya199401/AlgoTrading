@@ -1,0 +1,65 @@
+"""Price data: Binance public candles (no API key needed), CSV files, or synthetic data for tests.
+Every loader returns a DataFrame indexed by UTC time with open/high/low/close/volume columns."""
+import time
+import numpy as np
+import pandas as pd
+import requests
+
+BINANCE = "https://api.binance.com/api/v3/klines"
+COLS = ["open", "high", "low", "close", "volume"]
+
+
+def fetch_binance(symbol: str = "BTCUSDT", interval: str = "1h", days: int = 365) -> pd.DataFrame:
+    """Download past candles from Binance's public market-data endpoint."""
+    end = int(time.time() * 1000)
+    start = end - days * 86_400_000
+    rows = []
+    while start < end:
+        r = requests.get(BINANCE, params={"symbol": symbol, "interval": interval,
+                                          "startTime": start, "limit": 1000}, timeout=20)
+        r.raise_for_status()
+        batch = r.json()
+        if not batch:
+            break
+        rows += batch
+        start = batch[-1][0] + 1
+        time.sleep(0.2)
+    df = pd.DataFrame([row[:6] for row in rows], columns=["time"] + COLS)
+    df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
+    df[COLS] = df[COLS].astype(float)
+    return df.set_index("time").drop_duplicates()
+
+
+def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame:
+    """Most recent closed candles (drops the still-forming last candle)."""
+    r = requests.get(BINANCE, params={"symbol": symbol, "interval": interval, "limit": limit + 1}, timeout=20)
+    r.raise_for_status()
+    df = pd.DataFrame([row[:6] for row in r.json()], columns=["time"] + COLS)
+    df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
+    df[COLS] = df[COLS].astype(float)
+    return df.set_index("time").iloc[:-1]
+
+
+def load_csv(path: str) -> pd.DataFrame:
+    """CSV with a date/time column plus open, high, low, close (volume optional).
+    Works with Zerodha Kite historical exports or any OHLC download."""
+    df = pd.read_csv(path)
+    df.columns = [c.strip().lower() for c in df.columns]
+    tcol = next(c for c in ("time", "date", "datetime", "timestamp") if c in df.columns)
+    df[tcol] = pd.to_datetime(df[tcol], utc=True)
+    if "volume" not in df.columns:
+        df["volume"] = 0.0
+    return df.set_index(tcol).sort_index()[COLS].astype(float)
+
+
+def synthetic(n: int = 2000, seed: int = 7, start_price: float = 100.0, freq: str = "1h") -> pd.DataFrame:
+    """Random-walk prices for tests and demos. Not real market data."""
+    rng = np.random.default_rng(seed)
+    rets = rng.normal(0.0001, 0.01, n)
+    close = start_price * np.exp(np.cumsum(rets))
+    open_ = np.r_[start_price, close[:-1]]
+    spread = np.abs(rng.normal(0, 0.004, n)) * close
+    idx = pd.date_range("2025-01-01", periods=n, freq=freq, tz="UTC")
+    return pd.DataFrame({"open": open_, "high": np.maximum(open_, close) + spread,
+                         "low": np.minimum(open_, close) - spread, "close": close,
+                         "volume": rng.uniform(1, 10, n)}, index=idx)

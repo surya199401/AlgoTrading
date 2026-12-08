@@ -30,7 +30,7 @@ on more than one coin or stock, and over more than one time period.
 
 ## Paper trade
 ```bash
-python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 10
+python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 ```
 Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarting resumes.
 

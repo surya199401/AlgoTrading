@@ -4,7 +4,8 @@ import csv
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+import pandas as pd
 from .data import latest_binance
 from .portfolio import Portfolio
 from .risk import RiskManager
@@ -26,14 +27,24 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
         s = json.load(open(state_path))
         pf.cash, pf.qty, pf.entry_price, last_bar = s["cash"], s["qty"], s["entry_price"], s["last_bar"]
         pf.risk.peak_equity, pf.risk.killed = s.get("peak_equity", 0.0), s.get("killed", False)
+        if s.get("day"):   # keep the daily loss cap and order count across restarts
+            pf.risk.day = date.fromisoformat(s["day"])
+            pf.risk.day_start_equity = s.get("day_start_equity", 0.0)
+            pf.risk.orders_today = s.get("orders_today", 0)
         _log(f"resumed: cash={pf.cash:.2f} qty={pf.qty:.6f}")
 
     while True:
         bars = latest_binance(symbol, interval)
-        t = bars.index[-1]
-        if str(t) != last_bar:
-            target = int(strategy.signals(bars).iloc[-1])
-            price = bars["close"].iloc[-1]          # proxy for the next open
+        sig = strategy.signals(bars)
+        # Process every closed candle since the last one seen, so a late or missed run
+        # (e.g. a delayed scheduled job) catches up instead of skipping candles.
+        if last_bar is None:
+            new_bars = bars.index[-1:]
+        else:
+            new_bars = bars.index[bars.index > pd.Timestamp(last_bar)]
+        for t in new_bars:
+            target = int(sig.loc[t])
+            price = bars.at[t, "close"]             # proxy for the next open
             n_before = len(pf.trades)
             pf.step(t, price, target)
             for tr in pf.trades[n_before:]:
@@ -45,10 +56,16 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
                         w.writeheader()
                     w.writerow({**tr, "time": str(tr["time"])})
             last_bar = str(t)
-            json.dump(dict(cash=pf.cash, qty=pf.qty, entry_price=pf.entry_price, last_bar=last_bar,
-                           peak_equity=pf.risk.peak_equity, killed=pf.risk.killed), open(state_path, "w"))
             _log(f"bar {t} close={price:.2f} target={target} equity={pf.equity(price):.2f}"
                  + ("  [KILL SWITCH ON]" if pf.risk.killed else ""))
+        if len(new_bars):
+            r = pf.risk
+            json.dump(dict(cash=pf.cash, qty=pf.qty, entry_price=pf.entry_price, last_bar=last_bar,
+                           peak_equity=r.peak_equity, killed=r.killed,
+                           day=r.day.isoformat() if r.day else None, day_start_equity=r.day_start_equity,
+                           orders_today=r.orders_today), open(state_path, "w"), indent=1)
+        else:
+            _log(f"no new closed candle since {last_bar}")
         if once:
             return pf
         wait = INTERVAL_SECONDS.get(interval, 60)

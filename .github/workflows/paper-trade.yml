@@ -1,11 +1,13 @@
-# Paper trading in the cloud: every 15 minutes GitHub runs the paper trader once on the
-# latest closed Binance candle(s), then saves paper_state/ to the `paper-state` branch.
+# Paper trading in the cloud. Each job runs for up to ~5.5 hours, handling every 15m candle as it
+# closes and saving paper_state/ to the `paper-state` branch after each one. GitHub often skips or
+# delays scheduled runs, so the schedule below only has to fire once in a while to keep a job going;
+# the concurrency group makes sure only one job trades at a time.
 # Pretend money only. This workflow has no exchange keys and cannot place real orders.
 name: Paper trading
 
 on:
   schedule:
-    - cron: "2,17,32,47 * * * *"   # 2 min after each 15m candle closes (UTC). GitHub may start runs late; missed candles are caught up.
+    - cron: "2,17,32,47 * * * *"   # wake-ups; extra ones wait in the queue while a job is running
   workflow_dispatch:               # "Run workflow" button for a manual run
 
 permissions:
@@ -24,7 +26,7 @@ env:
 jobs:
   paper:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
@@ -46,17 +48,27 @@ jobs:
             git worktree add --orphan -b paper-state paper_state
           fi
 
-      - name: Paper trade the latest candle
+      - name: Paper trade each candle as it closes (about 5.5 hours)
+        env:
+          RUN_SECONDS: "19800"
+          STEP_SECONDS: "900"        # 15m candles; match INTERVAL
         run: |
-          python run_paper.py --symbol "$SYMBOL" --interval "$INTERVAL" --strategy "$STRATEGY" \
-            --capital "$CAPITAL" --once 2>&1 | tee -a paper_state/run_log.txt
-          exit "${PIPESTATUS[0]}"
-
-      - name: Save paper state
-        if: always()
-        run: |
-          cd paper_state
-          git add -A
-          git diff --cached --quiet && exit 0
-          git commit -q -m "Paper state $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push origin HEAD:refs/heads/paper-state
+          end=$(( $(date +%s) + RUN_SECONDS ))
+          fails=0
+          while :; do
+            if python run_paper.py --symbol "$SYMBOL" --interval "$INTERVAL" --strategy "$STRATEGY" \
+                 --capital "$CAPITAL" --once >> paper_state/run_log.txt 2>&1; then
+              fails=0
+            else
+              fails=$((fails+1)); echo "run failed ($fails in a row)" | tee -a paper_state/run_log.txt
+              [ "$fails" -ge 4 ] && exit 1
+            fi
+            tail -n 3 paper_state/run_log.txt
+            ( cd paper_state && git add -A && { git diff --cached --quiet || {
+                git commit -q -m "Paper state $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin HEAD:refs/heads/paper-state; }; } ) \
+              || echo "state push failed, will retry next candle"
+            now=$(date +%s)
+            next=$(( now - now % STEP_SECONDS + STEP_SECONDS + 10 ))   # 10s after the next candle closes
+            [ "$next" -ge "$end" ] && break
+            sleep $(( next - now ))
+          done

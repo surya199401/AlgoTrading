@@ -36,12 +36,14 @@ Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarti
 If the computer was off, the next run catches up on the candles it missed.
 
 ### Paper trade in the cloud (no computer needed)
-`.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions every 15 minutes
+`.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions, handling every 15m candle
 (BTCUSDT, 15m candles, `ema`, $100 starting capital; change these under `env:` in the file).
 - Each run saves `paper_state/` (balance, trades CSV, `run_log.txt`) to the **`paper-state` branch**.
   Look there to review results.
 - Start a run by hand: **Actions > Paper trading > Run workflow**. Pause it: **Disable workflow**.
-- Free for public repos. GitHub may start scheduled runs a few minutes late; missed candles are caught up.
+- Each job stays up for about 5.5 hours and trades every candle as it closes. GitHub skips or delays
+  many scheduled runs, so the schedule only has to fire now and then to start the next job.
+- Free for public repos. Any candles missed between jobs are caught up.
 - It has no exchange keys, so it can never place real orders.
 
 ## Tests

@@ -1,11 +1,16 @@
 """Price data: Binance public candles (no API key needed), CSV files, or synthetic data for tests.
 Every loader returns a DataFrame indexed by UTC time with open/high/low/close/volume columns."""
+import os
 import time
 import numpy as np
 import pandas as pd
 import requests
 
-BINANCE = "https://api.binance.com/api/v3/klines"
+# api.binance.com refuses some regions (e.g. US servers such as GitHub Actions runners, HTTP 451).
+# data-api.binance.vision is Binance's public market-data-only mirror and serves the same candles.
+BINANCE_HOSTS = [h for h in os.environ.get("BINANCE_HOSTS", "").split(",") if h] or [
+    "https://api.binance.com", "https://data-api.binance.vision"]
+BINANCE = BINANCE_HOSTS[0] + "/api/v3/klines"
 COLS = ["open", "high", "low", "close", "volume"]
 
 
@@ -15,9 +20,7 @@ def fetch_binance(symbol: str = "BTCUSDT", interval: str = "1h", days: int = 365
     start = end - days * 86_400_000
     rows = []
     while start < end:
-        r = requests.get(BINANCE, params={"symbol": symbol, "interval": interval,
-                                          "startTime": start, "limit": 1000}, timeout=20)
-        r.raise_for_status()
+        r = _klines({"symbol": symbol, "interval": interval, "startTime": start, "limit": 1000})
         batch = r.json()
         if not batch:
             break
@@ -30,10 +33,25 @@ def fetch_binance(symbol: str = "BTCUSDT", interval: str = "1h", days: int = 365
     return df.set_index("time").drop_duplicates()
 
 
+def _klines(params: dict) -> requests.Response:
+    """GET candles from the first Binance host that answers."""
+    err = None
+    for host in BINANCE_HOSTS:
+        try:
+            r = requests.get(host + "/api/v3/klines", params=params, timeout=20)
+            if r.status_code in (403, 451):          # region block: try the next host
+                err = requests.HTTPError(f"{host} returned {r.status_code}")
+                continue
+            r.raise_for_status()
+            return r
+        except requests.RequestException as e:
+            err = e
+    raise err
+
+
 def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame:
     """Most recent closed candles (drops the still-forming last candle)."""
-    r = requests.get(BINANCE, params={"symbol": symbol, "interval": interval, "limit": limit + 1}, timeout=20)
-    r.raise_for_status()
+    r = _klines({"symbol": symbol, "interval": interval, "limit": limit + 1})
     df = pd.DataFrame([row[:6] for row in r.json()], columns=["time"] + COLS)
     df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
     df[COLS] = df[COLS].astype(float)

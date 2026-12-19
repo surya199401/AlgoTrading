@@ -1,0 +1,62 @@
+# Paper trading in the cloud: every 15 minutes GitHub runs the paper trader once on the
+# latest closed Binance candle(s), then saves paper_state/ to the `paper-state` branch.
+# Pretend money only. This workflow has no exchange keys and cannot place real orders.
+name: Paper trading
+
+on:
+  schedule:
+    - cron: "2,17,32,47 * * * *"   # 2 min after each 15m candle closes (UTC). GitHub may start runs late; missed candles are caught up.
+  workflow_dispatch:               # "Run workflow" button for a manual run
+
+permissions:
+  contents: write                  # to push paper_state/ to the paper-state branch
+
+concurrency:
+  group: paper-trading
+  cancel-in-progress: false
+
+env:
+  SYMBOL: BTCUSDT
+  INTERVAL: 15m
+  STRATEGY: ema
+  CAPITAL: "100"                   # only used on the very first run; after that the saved balance is used
+
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Load saved paper state
+        run: |
+          git config --global user.name  "paper-trader-bot"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin paper-state >/dev/null; then
+            git fetch --depth=1 origin paper-state
+            git worktree add --detach paper_state FETCH_HEAD
+          else
+            git worktree add --orphan -b paper-state paper_state
+          fi
+
+      - name: Paper trade the latest candle
+        run: |
+          python run_paper.py --symbol "$SYMBOL" --interval "$INTERVAL" --strategy "$STRATEGY" \
+            --capital "$CAPITAL" --once 2>&1 | tee -a paper_state/run_log.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: Save paper state
+        if: always()
+        run: |
+          cd paper_state
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Paper state $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin HEAD:refs/heads/paper-state

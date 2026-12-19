@@ -33,6 +33,16 @@ on more than one coin or stock, and over more than one time period.
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 ```
 Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarting resumes.
+If the computer was off, the next run catches up on the candles it missed.
+
+### Paper trade in the cloud (no computer needed)
+`.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions every 15 minutes
+(BTCUSDT, 15m candles, `ema`, $100 starting capital; change these under `env:` in the file).
+- Each run saves `paper_state/` (balance, trades CSV, `run_log.txt`) to the **`paper-state` branch**.
+  Look there to review results.
+- Start a run by hand: **Actions > Paper trading > Run workflow**. Pause it: **Disable workflow**.
+- Free for public repos. GitHub may start scheduled runs a few minutes late; missed candles are caught up.
+- It has no exchange keys, so it can never place real orders.
 
 ## Tests
 ```bash

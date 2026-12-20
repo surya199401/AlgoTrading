@@ -4,6 +4,7 @@ Examples:
   python run_backtest.py --source binance --symbol BTCUSDT --interval 1h --days 365 --strategy ema
   python run_backtest.py --source csv --csv data/RELIANCE.csv --market nse-delivery --strategy rsi --capital 10000
   python run_backtest.py --source synthetic --strategy ema
+  python run_backtest.py --source binance --symbol BTCUSDT --interval 15m --days 365 --strategy scenario
 """
 import argparse
 import os
@@ -58,9 +59,15 @@ def main():
     for line in risk_log:
         print("risk:", line)
     os.makedirs("results", exist_ok=True)
-    eq.to_csv(f"results/{strat.name}_equity.csv")
+    labels = getattr(strat, "last_labels", None)
+    if labels is not None:
+        share = labels.value_counts(normalize=True) * 100
+        print("time in each scenario: " + ", ".join(f"{k} {v:.1f}%" for k, v in share.items()))
+        eq.to_frame().assign(scenario=labels).to_csv(f"results/{strat.name}_equity.csv")
+    else:
+        eq.to_csv(f"results/{strat.name}_equity.csv")
     trades.to_csv(f"results/{strat.name}_trades.csv", index=False)
-    print("saved results/ (equity curve and trade list)")
+    print("saved results/ (equity curve" + (" with scenario labels" if labels is not None else "") + " and trade list)")
 
 
 if __name__ == "__main__":

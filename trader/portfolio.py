@@ -16,9 +16,9 @@ class Portfolio:
     def equity(self, price: float) -> float:
         return self.cash + self.qty * price
 
-    def _buy(self, time, price: float, reason: str) -> None:
+    def _buy(self, time, price: float, reason: str, fraction: float = 1.0) -> None:
         fill = price * (1 + self.slippage)
-        budget = min(self.risk.max_position_value(self.equity(price)), self.cash)
+        budget = min(self.risk.max_position_value(self.equity(price)) * fraction, self.cash)
         per_unit = fill + self.costs.buy(fill)
         qty = budget / per_unit if self.fractional else int(budget // per_unit)
         if qty <= 0:
@@ -41,13 +41,15 @@ class Portfolio:
         self.risk.record_order()
         self.qty = 0.0
 
-    def step(self, time, open_price: float, target: int) -> None:
-        """Called at a bar's open with the target decided from the previous closed bar."""
+    def step(self, time, open_price: float, target: float) -> None:
+        """Called at a bar's open with the target decided from the previous closed bar.
+        target is a fraction of the maximum position (1 = full, 0.5 = half, 0 = flat).
+        Size is set only when opening; an open position is never resized."""
         eq = self.equity(open_price)
         self.risk.on_bar(time.date(), eq)
         if self.qty > 0 and (self.risk.killed or self.risk.daily_loss_hit(eq)):
             self._sell(time, open_price, "risk_limit")
         elif self.qty > 0 and target == 0:
             self._sell(time, open_price, "signal")
-        elif self.qty == 0 and target == 1 and self.risk.can_open(eq):
-            self._buy(time, open_price, "signal")
+        elif self.qty == 0 and target > 0 and self.risk.can_open(eq):
+            self._buy(time, open_price, "signal", min(float(target), 1.0))

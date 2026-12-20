@@ -7,7 +7,8 @@ There is no live order code yet, on purpose. Nothing here sends real orders.
 | Part | File | What it does |
 |---|---|---|
 | Data | `trader/data.py` | Binance public candles (no API key), CSV files (e.g. Zerodha exports), synthetic test data |
-| Strategies | `trader/strategy.py` | `ema` trend following, `rsi` mean reversion, `hold` baseline |
+| Strategies | `trader/strategy.py` | `ema` trend following, `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
+| Scenario detector | `trader/regime.py` | Labels each candle warmup / shock / high_volatility / uptrend / downtrend / sideways |
 | Costs | `trader/costs.py` | Crypto fee + India's 1% TDS; Zerodha NSE delivery and intraday charges (approximate) |
 | Risk | `trader/risk.py` | Max daily loss (default 2%), max position size, drawdown kill switch, daily order cap |
 | Backtest | `trader/backtest.py` | Signal on a candle's close, fill at the next open, with slippage, compared against buy-and-hold |
@@ -24,13 +25,34 @@ pip install -r requirements.txt
 python run_backtest.py --source binance --symbol BTCUSDT --interval 1h --days 365 --strategy ema
 python run_backtest.py --source binance --symbol ETHUSDT --interval 4h --days 730 --strategy rsi
 python run_backtest.py --source csv --csv data/RELIANCE.csv --market nse-delivery --strategy ema
+python run_backtest.py --source binance --symbol BTCUSDT --interval 15m --days 365 --strategy scenario
+python run_backtest.py --source synthetic --strategy scenario      # offline smoke test
 ```
 Results go to `results/`. A strategy is only interesting if it beats buy-and-hold **after costs**,
 on more than one coin or stock, and over more than one time period.
 
+### `scenario` strategy (built for BTCUSDT 15m)
+Each closed candle is labelled by `trader/regime.py` (needs 672 candles = 7 days of warm-up), then a
+rule for that scenario sets the target as a fraction of the maximum position (`--max-position`):
+| Scenario | Detected when | Rule | Size |
+|---|---|---|---|
+| shock | true range >= 3x 1-day ATR, or 1-hour move >= 3%; lasts 8 candles | no new entries; exit if the move was down | 0 |
+| high_volatility | 1-day ATR / 7-day ATR >= 1.5 (until < 1.3) | enter if EMA20 > EMA50 > EMA200; hold while EMA20 > EMA50 | 0.5 |
+| uptrend | ADX14 >= 25, EMA50 > EMA200, close > EMA200 (until ADX < 20) | long while EMA20 > EMA50 | 1.0 |
+| downtrend | ADX14 >= 25, EMA50 < EMA200, close < EMA200 (until ADX < 20) | flat | 0 |
+| sideways | none of the above | RSI14: buy below 30, exit above 55 | 1.0 |
+| warmup | first 672 candles | flat | 0 |
+
+Priority is top to bottom. Apart from shock, a new label must win 4 candles in a row before it applies.
+Size is fixed at entry and never topped up. The backtest prints the share of time in each scenario and
+adds a `scenario` column to `results/scenario_equity.csv`; paper mode logs the label on every candle.
+The rules are textbook indicators (Wilder 1978, Murphy 1999) plus round-number thresholds; they are not
+copied from any trader and are not yet validated out-of-sample.
+
 ## Paper trade
 ```bash
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
+python run_paper.py --symbol BTCUSDT --interval 15m --strategy scenario --capital 100
 ```
 Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarting resumes.
 If the computer was off, the next run catches up on the candles it missed.

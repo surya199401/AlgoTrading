@@ -34,8 +34,10 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
         _log(f"resumed: cash={pf.cash:.2f} qty={pf.qty:.6f}")
 
     while True:
-        bars = latest_binance(symbol, interval)
+        lookback = getattr(strategy, "lookback", None)    # strategies needing a long warm-up ask for more candles
+        bars = latest_binance(symbol, interval) if lookback is None else latest_binance(symbol, interval, limit=lookback)
         sig = strategy.signals(bars)
+        labels = getattr(strategy, "last_labels", None)
         # Process every closed candle since the last one seen, so a late or missed run
         # (e.g. a delayed scheduled job) catches up instead of skipping candles.
         if last_bar is None:
@@ -43,7 +45,7 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
         else:
             new_bars = bars.index[bars.index > pd.Timestamp(last_bar)]
         for t in new_bars:
-            target = int(sig.loc[t])
+            target = float(sig.loc[t])
             price = bars.at[t, "close"]             # proxy for the next open
             n_before = len(pf.trades)
             pf.step(t, price, target)
@@ -56,7 +58,8 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
                         w.writeheader()
                     w.writerow({**tr, "time": str(tr["time"])})
             last_bar = str(t)
-            _log(f"bar {t} close={price:.2f} target={target} equity={pf.equity(price):.2f}"
+            label = f" scenario={labels.loc[t]}" if labels is not None else ""
+            _log(f"bar {t} close={price:.2f} target={target:g}{label} equity={pf.equity(price):.2f}"
                  + ("  [KILL SWITCH ON]" if pf.risk.killed else ""))
         if len(new_bars):
             r = pf.risk

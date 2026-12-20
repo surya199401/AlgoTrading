@@ -12,7 +12,7 @@ def run(bars: pd.DataFrame, strategy, costs, limits, capital: float = 10_000.0,
     curve = []
     for i, (t, bar) in enumerate(bars.iterrows()):
         if i > 0:
-            pf.step(t, bar["open"], int(sig.iloc[i - 1]))
+            pf.step(t, bar["open"], float(sig.iloc[i - 1]))
         curve.append(pf.equity(bar["close"]))
     equity = pd.Series(curve, index=bars.index, name="equity")
     return equity, pd.DataFrame(pf.trades), pf.risk.log

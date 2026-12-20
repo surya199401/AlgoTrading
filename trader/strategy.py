@@ -1,7 +1,9 @@
-"""Strategies turn a price history into a target: 1 = be long, 0 = be flat.
+"""Strategies turn a price history into a target: 1 = be long, 0 = be flat
+(the scenario strategy also uses 0.5 = half of the maximum position).
 They only see bars up to and including the current one, and the engine fills
 at the NEXT bar's open, so there is no look-ahead."""
 import pandas as pd
+from . import regime
 
 
 class Strategy:
@@ -53,4 +55,54 @@ class BuyAndHold(Strategy):
         return pd.Series(1, index=bars.index)
 
 
-STRATEGIES = {"ema": EmaCross, "rsi": RsiReversion, "hold": BuyAndHold}
+class Scenario(Strategy):
+    """Scenario detector + playbook (Trading Expert spec, BTCUSDT 15m, long-only).
+    Detects the market scenario each bar (see trader/regime.py) and applies its rule.
+    Target is a fraction of the maximum position: 0, 0.5 or 1.0, set only at entry.
+      uptrend          enter 1.0 when EMA20 > EMA50; hold while EMA20 > EMA50
+      sideways         RSI14 reversion: enter 1.0 below 30, exit above 55
+      downtrend        flat
+      high_volatility  enter 0.5 when EMA20 > EMA50 > EMA200; hold while EMA20 > EMA50
+      shock            no entries; exit if the shock move was down, else hold
+      warmup           flat (first 672 bars)
+    After signals(bars), self.last_labels holds the per-bar scenario label."""
+    name = "scenario"
+    lookback = 999            # paper mode: candles to request (Binance max per call is 1000)
+
+    def __init__(self):
+        self.last_labels = None
+
+    def labels(self, bars):
+        return regime.detect(bars)["label"]
+
+    def signals(self, bars):
+        ind = regime.indicators(bars)
+        det = regime.detect(bars, ind)
+        fast_up = (ind["ema20"] > ind["ema50"]).to_numpy()
+        stack_up = fast_up & (ind["ema50"] > ind["ema200"]).to_numpy()
+        r = ind["rsi"].to_numpy()
+        pos, out = 0.0, []
+        for i, (lab, sdown) in enumerate(zip(det["label"], det["shock_down"])):
+            if lab in (regime.WARMUP, regime.DOWN):
+                pos = 0.0
+            elif lab == regime.SHOCK:
+                if sdown:
+                    pos = 0.0           # up shock: hold what we have, add nothing
+            elif lab == regime.UP:
+                pos = (pos or 1.0) if fast_up[i] else 0.0
+            elif lab == regime.HIGHVOL:
+                if pos > 0:
+                    pos = pos if fast_up[i] else 0.0
+                elif stack_up[i]:
+                    pos = 0.5
+            else:                       # sideways: RSI state = in position or not
+                if pos == 0 and r[i] < 30:
+                    pos = 1.0
+                elif pos > 0 and r[i] > 55:
+                    pos = 0.0
+            out.append(pos)
+        self.last_labels = det["label"]
+        return pd.Series(out, index=bars.index, dtype=float)
+
+
+STRATEGIES = {"ema": EmaCross, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}

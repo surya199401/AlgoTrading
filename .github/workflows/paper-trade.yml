@@ -29,10 +29,10 @@ env:
   # All use the new risk design (run_paper.py default): 25% cap, trim at 50%, kill switch pauses 30 days.
   #   1. main:   buy-only EMA 50/200 trend, spot, 4h candles (slower candles: fewer trades, less fees/TDS)
   #   2. second: trend_ls_fg, pretend futures 1x long/short with the Fear & Greed guard, 4h candles;
-  #              3-month trial with frozen rules, funding is the "base" ASSUMPTION (not fetched live)
+  #              2-week trial (to 4 Jan 2027) with frozen rules, funding is the "base" ASSUMPTION (not fetched live)
   ACCOUNT_1: "--strategy trend --interval 4h"
   #   3. third:  bear_ls_fg (bear-market mode), pretend futures 1x; shorts only in the weekly bear regime,
-  #              same Fear & Greed guard; added Dec 2026, 3-month trial with frozen rules, same success bar as 2
+  #              same Fear & Greed guard; added Dec 2026, 2-week trial (to 4 Jan 2027) with frozen rules, same success bar as 2
   ACCOUNT_2: "--strategy trend_ls_fg --interval 4h --market futures"
   ACCOUNT_3: "--strategy bear_ls_fg --interval 4h --market futures"
 

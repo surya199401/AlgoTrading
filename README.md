@@ -159,7 +159,7 @@ BTCUSDT 4h, Aug 2017 - Dec 2026, $100, `--risk new`: `trend` spot +13.96%, max d
 -12.58%, 2 fires (Dec 2017, Feb 2018; permanent after that). In both runs the bot stopped for good in 2018,
 so these numbers say little about the last 8 years.
 
-### Second paper account: `trend_ls_fg` (3-month trial, rules frozen)
+### Second paper account: `trend_ls_fg` (2-week trial to 4 Jan 2027, rules frozen)
 - Rule: `trend_ls` (long while EMA50 > EMA200; short while EMA50 < EMA200 and close < EMA200) plus a
   Fear & Greed guard: **no new short when the previous UTC day's Crypto Fear & Greed index is 20 or
   lower**. An open short is kept. If the index can't be fetched (alternative.me, free, no key), no new
@@ -167,10 +167,10 @@ so these numbers say little about the last 8 years.
 - Pretend USDT perpetual futures at 1x. **Funding is an assumption** (`base`: +0.01% per 8h, longs pay,
   shorts receive); real funding rates are not fetched in paper mode.
 - Same new risk design as above.
-- Success bar, fixed in advance: after 3 months it must **beat the buy-only bot on return / max drawdown**
-  and **stay within -23.5% max drawdown**. No tuning of its rules during the 3 months.
+- Success bar, fixed in advance: after 2 weeks (4 Jan 2027) it must **beat the buy-only bot on return / max drawdown**
+  and **stay within -23.5% max drawdown**. No tuning of its rules during the trial. Two weeks of 4h trading is only a handful of trades, so treat the result as a first read, not proof.
 
-### Third paper account: `bear_ls_fg` (bear-market mode, 3-month trial, rules frozen)
+### Third paper account: `bear_ls_fg` (bear-market mode, 2-week trial to 4 Jan 2027, rules frozen)
 Added Dec 2026 after the Scenario Tester's bear-mode test: it passed 5 of 6 checks and **failed the 2023 H1
 sideways check**; its out-of-sample edge comes **mostly from the 2026 bear market**, so treat it as unproven.
 - Longs: same as `trend` (EMA50 > EMA200 on 4h candles).
@@ -183,8 +183,8 @@ sideways check**; its out-of-sample edge comes **mostly from the 2026 bear marke
 - The 50-week average needs over a year of candles, so paper mode fetches the last 2400 4h candles
   (about 57 weeks) from Binance in pages of up to 1000. Too little history means no shorts.
 - Backtest: `python run_backtest.py --source csv --csv data/BTCUSDT_4h.csv --market futures --strategy bear_ls_fg --risk new --capital 100`
-- Evaluation: same 3-month frozen trial and success bar as the second account (beat the buy-only bot on
-  return / max drawdown, stay within -23.5% max drawdown); no rule changes during the 3 months.
+- Evaluation: same 2-week frozen trial and success bar as the second account (beat the buy-only bot on
+  return / max drawdown, stay within -23.5% max drawdown); no rule changes during the trial.
 ## Tests
 ```bash
 pip install pytest && python -m pytest -q tests

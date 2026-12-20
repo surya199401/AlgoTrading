@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: "2,17,32,47 * * * *"   # wake-ups; extra ones wait in the queue while a job is running
   workflow_dispatch:               # "Run workflow" button for a manual run
+    inputs:
+      approve_resume:
+        description: "Kill switch reviewed by a human: approve resume for both paper accounts (still waits for the pause and a fresh signal)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write                  # to push paper_state/ to the paper-state branch
@@ -19,9 +24,14 @@ concurrency:
 
 env:
   SYMBOL: BTCUSDT
-  INTERVAL: 4h                     # slower candles: far fewer trades, so fees and TDS eat less
-  STRATEGY: trend                  # EMA 50/200 on 4h candles (starts a fresh $100 paper account)
   CAPITAL: "100"                   # only used on the very first run; after that the saved balance is used
+  # Two paper accounts, checked one after the other on every check, each with its own state file.
+  # Both use the new risk design (run_paper.py default): 25% cap, trim at 50%, kill switch pauses 30 days.
+  #   1. main:   buy-only EMA 50/200 trend, spot, 4h candles (slower candles: fewer trades, less fees/TDS)
+  #   2. second: trend_ls_fg, pretend futures 1x long/short with the Fear & Greed guard, 4h candles;
+  #              3-month trial with frozen rules, funding is the "base" ASSUMPTION (not fetched live)
+  ACCOUNT_1: "--strategy trend --interval 4h"
+  ACCOUNT_2: "--strategy trend_ls_fg --interval 4h --market futures"
 
 jobs:
   paper:
@@ -48,6 +58,15 @@ jobs:
             git worktree add --orphan -b paper-state paper_state
           fi
 
+      - name: Approve resume after a kill-switch review (manual run with approve_resume ticked)
+        if: github.event_name == 'workflow_dispatch' && inputs.approve_resume
+        run: |
+          for acct in "$ACCOUNT_1" "$ACCOUNT_2"; do
+            python run_paper.py --symbol "$SYMBOL" $acct --approve-resume 2>&1 | tee -a paper_state/run_log.txt
+          done
+          cd paper_state && git add -A && { git diff --cached --quiet || {
+            git commit -q -m "Approve resume $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin HEAD:refs/heads/paper-state; }; }
+
       - name: Paper trade each candle as it closes (about 5.5 hours)
         env:
           RUN_SECONDS: "19800"
@@ -56,14 +75,19 @@ jobs:
           end=$(( $(date +%s) + RUN_SECONDS ))
           fails=0
           while :; do
-            if python run_paper.py --symbol "$SYMBOL" --interval "$INTERVAL" --strategy "$STRATEGY" \
-                 --capital "$CAPITAL" --once >> paper_state/run_log.txt 2>&1; then
+            ok=1
+            for acct in "$ACCOUNT_1" "$ACCOUNT_2"; do
+              echo "== account: $acct" >> paper_state/run_log.txt
+              python run_paper.py --symbol "$SYMBOL" $acct --capital "$CAPITAL" --once \
+                >> paper_state/run_log.txt 2>&1 || { ok=0; echo "run failed: $acct" | tee -a paper_state/run_log.txt; }
+            done
+            if [ "$ok" = 1 ]; then
               fails=0
             else
-              fails=$((fails+1)); echo "run failed ($fails in a row)" | tee -a paper_state/run_log.txt
+              fails=$((fails+1)); echo "check failed ($fails in a row)" | tee -a paper_state/run_log.txt
               [ "$fails" -ge 4 ] && exit 1
             fi
-            tail -n 3 paper_state/run_log.txt
+            tail -n 8 paper_state/run_log.txt
             ( cd paper_state && git add -A && { git diff --cached --quiet || {
                 git commit -q -m "Paper state $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin HEAD:refs/heads/paper-state; }; } ) \
               || echo "state push failed, will retry next candle"

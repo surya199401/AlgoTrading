@@ -70,6 +70,45 @@ def load_csv(path: str) -> pd.DataFrame:
     return df.set_index(tcol).sort_index()[COLS].astype(float)
 
 
+FEAR_GREED_URL = "https://api.alternative.me/fng/"
+
+
+def _fear_greed_series(pairs) -> pd.Series:
+    """(UTC day, value) pairs -> Series indexed by UTC midnight Timestamps."""
+    s = pd.Series({pd.Timestamp(d, tz="UTC").normalize(): float(v) for d, v in pairs}, dtype=float)
+    return s.sort_index()
+
+
+def load_fear_greed(path: str = "data/fear_greed.csv") -> pd.Series:
+    """Crypto Fear & Greed history saved from alternative.me (rows "dd-mm-yyyy,value,class";
+    other lines, e.g. the JSON-ish header and footer, are skipped)."""
+    import re
+    pat = re.compile(r"^\s*(\d{2})-(\d{2})-(\d{4}),(\d+),")
+    pairs = []
+    with open(path) as f:
+        for line in f:
+            m = pat.match(line)
+            if m:
+                dd, mm, yyyy, v = m.groups()
+                pairs.append((f"{yyyy}-{mm}-{dd}", int(v)))
+    return _fear_greed_series(pairs)
+
+
+def fetch_fear_greed(limit: int = 2, log=print) -> pd.Series:
+    """Latest Crypto Fear & Greed values from alternative.me (free, no key). On any error returns an
+    empty Series, which makes the guard block new shorts (fail safe), and logs why."""
+    try:
+        r = requests.get(FEAR_GREED_URL, params={"limit": limit, "format": "json"}, timeout=20)
+        r.raise_for_status()
+        rows = r.json()["data"]
+        return _fear_greed_series(
+            (pd.Timestamp(int(row["timestamp"]), unit="s", tz="UTC").strftime("%Y-%m-%d"), int(row["value"]))
+            for row in rows)
+    except Exception as e:                       # noqa: BLE001 - any failure means "no data"
+        log(f"Fear & Greed fetch failed ({e!r}): no new shorts this run")
+        return pd.Series(dtype=float)
+
+
 def synthetic(n: int = 2000, seed: int = 7, start_price: float = 100.0, freq: str = "1h") -> pd.DataFrame:
     """Random-walk prices for tests and demos. Not real market data."""
     rng = np.random.default_rng(seed)

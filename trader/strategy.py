@@ -135,4 +135,38 @@ class TrendLongShort(Strategy):
         return sig
 
 
-STRATEGIES = {"ema": EmaCross, "trend": Trend, "trend_ls": TrendLongShort, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}
+class TrendLongShortFG(TrendLongShort):
+    """`trend_ls` plus the G2 Fear & Greed guard (Market Strategist, Dec 2026): no NEW short when the
+    PRIOR UTC day's Crypto Fear & Greed value (alternative.me) is 20 or lower. An open short is kept.
+    The decision for a bar is taken at its close; "prior day" is the UTC day before the close's day,
+    whose value is published at the start of that day, so there is no look-ahead.
+    If the value is missing (not fetched, fetch failed, no CSV row), new shorts are blocked (fail safe).
+    Signals are the same as `trend_ls`; after signals(bars), self.last_short_ok holds a per-bar
+    True/False "a new short may be opened", which the engine passes to the portfolio.
+    Set self.fear_greed (Series indexed by UTC day, see data.load_fear_greed) for backtests, or
+    self.fear_greed_loader (called on every signals(), e.g. data.fetch_fear_greed) for paper mode."""
+    fear_greed_max_block = 20
+
+    def __init__(self, fast: int = 50, slow: int = 200, fear_greed=None, fear_greed_loader=None):
+        super().__init__(fast, slow)
+        self.name = f"trend_ls_fg_{fast}_{slow}"
+        self.fear_greed, self.fear_greed_loader = fear_greed, fear_greed_loader
+        self.last_short_ok = None
+
+    def short_ok(self, bars):
+        fg = self.fear_greed_loader() if self.fear_greed_loader is not None else self.fear_greed
+        idx = bars.index
+        step = pd.Series(idx, index=idx).diff().median() if len(idx) > 1 else pd.Timedelta(0)
+        step = pd.Timedelta(0) if pd.isna(step) else step
+        prior_day = (idx + step).normalize() - pd.Timedelta(days=1)
+        if fg is None or len(fg) == 0:
+            return pd.Series(False, index=idx)
+        vals = fg.reindex(prior_day).to_numpy()
+        return pd.Series(pd.notna(vals) & (vals > self.fear_greed_max_block), index=idx)
+
+    def signals(self, bars):
+        self.last_short_ok = self.short_ok(bars)
+        return super().signals(bars)
+
+
+STRATEGIES = {"ema": EmaCross, "trend": Trend, "trend_ls": TrendLongShort, "trend_ls_fg": TrendLongShortFG, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}

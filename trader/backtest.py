@@ -6,18 +6,24 @@ from .risk import RiskManager
 
 
 def run(bars: pd.DataFrame, strategy, costs, limits, capital: float = 10_000.0,
-        slippage: float = 0.0005, fractional: bool = True, market: str = "spot"):
+        slippage: float = 0.0005, fractional: bool = True, market: str = "spot", auto_approve: bool = False):
     """market="spot" (long-only, default) or "futures" (signed positions, funding; needs FuturesCosts).
+    auto_approve=True stands in for the human review of a kill-switch fire (new risk design), so a
+    backtest can show what resuming does; the pause and fresh-entry rules still apply.
     In futures mode the returned trades DataFrame carries attrs: funding_total (all funding paid,
     including on a still-open position), open_qty and open_pnl (unrealised, at the last close)."""
     sig = strategy.signals(bars)
+    short_ok = getattr(strategy, "last_short_ok", None)     # e.g. the Fear & Greed guard (trend_ls_fg)
     pf = Portfolio(cash=capital, costs=costs, risk=RiskManager(limits), slippage=slippage, fractional=fractional,
                    market=market)
     curve = []
     prev_close = None
     for i, (t, bar) in enumerate(bars.iterrows()):
         if i > 0:
-            pf.step(t, bar["open"], float(sig.iloc[i - 1]), prev_close)
+            if auto_approve:
+                pf.risk.review_approved_fires = pf.risk.fires
+            ok = True if short_ok is None else bool(short_ok.iloc[i - 1])
+            pf.step(t, bar["open"], float(sig.iloc[i - 1]), prev_close, ok)
         curve.append(pf.equity(bar["close"]))
         prev_close = bar["close"]
     equity = pd.Series(curve, index=bars.index, name="equity")
@@ -27,6 +33,7 @@ def run(bars: pd.DataFrame, strategy, costs, limits, capital: float = 10_000.0,
         trades.attrs.update(funding_total=pf.funding_total, open_qty=pf.qty,
                             open_pnl=pf.qty * (last - pf.entry_price) - pf.entry_fee - pf.position_funding
                             if pf.qty else 0.0)
+    trades.attrs["kill_switch_fires"] = pf.risk.fires
     return equity, trades, pf.risk.log
 
 

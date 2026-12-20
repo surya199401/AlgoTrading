@@ -105,7 +105,10 @@ python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --capital 10
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy scenario --capital 100
 python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls --market futures --capital 100   # pretend long + short
+python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls_fg --market futures --capital 100  # second cloud account
+python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --approve-resume   # human review done after a kill-switch fire
 ```
+Paper mode uses the new risk design (below) by default; `--risk old` gives the old one (50% cap, permanent kill switch).
 Futures paper state is kept in its own files (`paper_state/<SYMBOL>_<strategy>_futures.json`), holding the
 signed position (negative = short), entry price, margin and funding.
 Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarting resumes.
@@ -113,7 +116,10 @@ If the computer was off, the next run catches up on the candles it missed.
 
 ### Paper trade in the cloud (no computer needed)
 `.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions, handling each new candle
-(BTCUSDT, 4h candles, `trend` (EMA 50/200), $100 starting capital; change these under `env:` in the file).
+for two paper accounts, $100 starting capital each (change these under `env:` in the file):
+1. **main**: BTCUSDT 4h `trend` (EMA 50/200, buy-only, spot), state `BTCUSDT_ema_cross_50_200.json`.
+2. **second**: BTCUSDT 4h `trend_ls_fg` (pretend futures 1x, long and short), state
+   `BTCUSDT_trend_ls_fg_50_200_futures.json`. See "Second paper account" below.
 - Each run saves `paper_state/` (balance, trades CSV, `run_log.txt`) to the **`paper-state` branch**.
   Look there to review results.
 - Start a run by hand: **Actions > Paper trading > Run workflow**. Pause it: **Disable workflow**.
@@ -121,7 +127,45 @@ If the computer was off, the next run catches up on the candles it missed.
   many scheduled runs, so the schedule only has to fire now and then to start the next job.
 - Free for public repos. Any candles missed between jobs are caught up.
 - It has no exchange keys, so it can never place real orders.
+- **Approve a resume after a kill-switch fire:** **Actions > Paper trading > Run workflow**, tick
+  `approve_resume`, run. It marks the latest fire of both accounts as reviewed (only the
+  `review_approved_fires` field changes), pushes the state, then trades as normal.
+  One tick approves **both** accounts, so review the kill-switch log of both before ticking it.
+- If either account fails 4 checks in a row, the job exits and both accounts wait for the next scheduled run.
 
+### Risk design for the paper bots (Dec 2026 decision)
+Decided by the Market Strategist at Surya's request (Risk Manager option L2 at 25%, conservative version).
+Backtest of this exact design, BTC 4h spot `trend`, Aug 2017 to Dec 2026: +14.0%, worst fall -19.5%; the first fire
+was 2017-12-10, it resumed 2018-02-21 and stopped for good on 2018-08-04. (Allowing a third fire gave +51%, -22%;
+changing `max_fires` needs a new Risk Manager review.)
+- Each position is at most **25%** of equity; if a position grows above **50%** of equity it is cut back
+  to 50% at the next step (trade reason `trim`).
+- 2% daily loss stop: unchanged.
+- **Kill switch** at a 10% fall from peak: closes everything and **pauses for 30 days** (not permanent).
+  Each fire is logged with date, equity and drawdown, marked "needs human review before resume", and
+  saved in the state (`fires`, `paused_until`, `review_approved_fires`, `permanently_stopped`).
+- After the 30 days, trading restarts only when **both**: a human has approved the fire (see above), and the
+  strategy has gone flat/neutral (or to the opposite side) after the pause and then signals a fresh entry.
+  On restart the peak resets to current equity.
+- The **2nd fire is permanent**.
+- Backtests keep the old design by default, so old results reproduce exactly; `--risk new` backtests the new
+  one (there is no human in a backtest, so every fire counts as approved; the pause and fresh-entry rules apply).
+
+BTCUSDT 4h, Aug 2017 - Dec 2026, $100, `--risk new`: `trend` spot +13.96%, max drawdown -19.45%, 2 fires
+(Dec 2017, Aug 2018; permanent stop after that). `trend_ls_fg` futures (base funding) +24.25%, max drawdown
+-12.58%, 2 fires (Dec 2017, Feb 2018; permanent after that). In both runs the bot stopped for good in 2018,
+so these numbers say little about the last 8 years.
+
+### Second paper account: `trend_ls_fg` (3-month trial, rules frozen)
+- Rule: `trend_ls` (long while EMA50 > EMA200; short while EMA50 < EMA200 and close < EMA200) plus a
+  Fear & Greed guard: **no new short when the previous UTC day's Crypto Fear & Greed index is 20 or
+  lower**. An open short is kept. If the index can't be fetched (alternative.me, free, no key), no new
+  shorts (fail safe), and the run log says so. Backtests read `data/fear_greed.csv` (`--fear-greed`).
+- Pretend USDT perpetual futures at 1x. **Funding is an assumption** (`base`: +0.01% per 8h, longs pay,
+  shorts receive); real funding rates are not fetched in paper mode.
+- Same new risk design as above.
+- Success bar, fixed in advance: after 3 months it must **beat the buy-only bot on return / max drawdown**
+  and **stay within -23.5% max drawdown**. No tuning of its rules during the 3 months.
 ## Tests
 ```bash
 pip install pytest && python -m pytest -q tests

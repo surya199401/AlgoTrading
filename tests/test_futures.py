@@ -210,7 +210,10 @@ def test_spot_paper_state_has_no_futures_fields(tmp_path, monkeypatch):
               state_dir=str(tmp_path), once=True)
     s = json.load(open(tmp_path / "TEST_ema_cross_20_50.json"))
     assert set(s) == {"cash", "qty", "entry_price", "last_bar", "peak_equity", "killed", "day",
-                      "day_start_equity", "orders_today"}
+                      "day_start_equity", "orders_today",
+                      # kill-switch fields added with the Dec 2026 risk redesign (not futures fields)
+                      "fires", "paused_until", "review_approved_fires", "permanently_stopped",
+                      "fire_direction", "flat_seen"}
 
 
 def test_leverage_above_1x_is_refused():

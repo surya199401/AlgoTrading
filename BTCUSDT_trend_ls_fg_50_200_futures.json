@@ -1,0 +1,23 @@
+{
+ "cash": 100.0,
+ "qty": 0.0,
+ "entry_price": 0.0,
+ "last_bar": "2026-12-20 12:00:00+00:00",
+ "peak_equity": 100.0,
+ "killed": false,
+ "day": "2026-12-20",
+ "day_start_equity": 100.0,
+ "orders_today": 0,
+ "fires": 0,
+ "paused_until": null,
+ "review_approved_fires": 0,
+ "permanently_stopped": false,
+ "fire_direction": 0,
+ "flat_seen": false,
+ "market": "futures",
+ "margin": 0.0,
+ "entry_fee": 0.0,
+ "position_funding": 0.0,
+ "funding_total": 0.0,
+ "short_blocked": false
+}

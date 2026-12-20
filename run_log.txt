@@ -193,3 +193,9 @@
 2026-12-20 19:15:11Z  bar 2026-12-20 19:00:00+00:00 close=46875.00 target=1 equity=97.56
 2026-12-20 19:30:10Z  resumed: cash=97.56 qty=0.000000
 2026-12-20 19:30:11Z  bar 2026-12-20 19:15:00+00:00 close=46880.81 target=1 equity=97.56
+== account: --strategy trend --interval 4h
+2026-12-20 19:32:26Z  bar 2026-12-20 12:00:00+00:00 close=46382.87 target=0 equity=100.00
+== account: --strategy trend_ls_fg --interval 4h --market futures
+2026-12-20 19:32:27Z  bar 2026-12-20 12:00:00+00:00 close=46382.87 target=-1 [new short blocked: Fear & Greed <= 20 or unavailable] equity=100.00
+== account: --strategy bear_ls_fg --interval 4h --market futures
+2026-12-20 19:32:31Z  bar 2026-12-20 12:00:00+00:00 close=46382.87 target=-1 [new short blocked: Fear & Greed <= 20 or unavailable] equity=100.00

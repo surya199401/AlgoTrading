@@ -34,7 +34,7 @@ def main():
     p.add_argument("--strategy", choices=list(STRATEGIES), default="ema")
     p.add_argument("--resample", help="combine CSV/Binance candles into longer ones first, e.g. 4h")
     p.add_argument("--market", choices=["crypto", "futures", "nse-delivery", "nse-intraday"], default="crypto",
-                   help="crypto = spot, long-only (default); futures = USDT perpetual at 1x, long and short")
+                   help="crypto = spot, long-only (default); futures = USDT perpetual at 1x, long and short. futures was REJECTED by the Scenario Tester (Dec 2026): research only, not for use")
     p.add_argument("--funding", choices=["base", "stress"], default="base",
                    help="futures funding: base = +0.01%% per 8h, longs pay / shorts receive; "
                         "stress = 0.03%% per 8h paid by both sides")

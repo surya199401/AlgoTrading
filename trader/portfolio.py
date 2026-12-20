@@ -30,6 +30,12 @@ class Portfolio:
     funding_total: float = 0.0        # futures only: funding over the whole run
     short_blocked: bool = False       # futures only: after a hard stop, no new short until the signal leaves short
 
+    def __post_init__(self):
+        # Above 1x, liquidation can happen inside the risk limits and is only logged here.
+        # Needs a fresh Risk Manager review before it is allowed.
+        if self.leverage != 1.0:
+            raise ValueError("only 1x leverage is allowed (risk review required for more)")
+
     def equity(self, price: float) -> float:
         if self.market == "futures":
             return self.cash + self.margin + self.qty * (price - self.entry_price)

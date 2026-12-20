@@ -17,7 +17,7 @@ p.add_argument("--strategy", choices=list(STRATEGIES), default="ema")
 p.add_argument("--capital", type=float, default=100.0)
 p.add_argument("--max-daily-loss", type=float, default=0.02)
 p.add_argument("--market", choices=["crypto", "futures"], default="crypto",
-               help="crypto = spot, long-only (default); futures = pretend USDT perpetual at 1x, long and short")
+               help="crypto = spot, long-only (default); futures = pretend USDT perpetual at 1x, long and short. futures was REJECTED by the Scenario Tester (Dec 2026): research only, not for use")
 p.add_argument("--funding", choices=["base", "stress"], default="base", help="futures funding assumption")
 p.add_argument("--once", action="store_true", help="process the latest candle and exit")
 a = p.parse_args()

@@ -211,3 +211,12 @@ def test_spot_paper_state_has_no_futures_fields(tmp_path, monkeypatch):
     s = json.load(open(tmp_path / "TEST_ema_cross_20_50.json"))
     assert set(s) == {"cash", "qty", "entry_price", "last_bar", "peak_equity", "killed", "day",
                       "day_start_equity", "orders_today"}
+
+
+def test_leverage_above_1x_is_refused():
+    import pytest
+    from trader.portfolio import Portfolio
+    from trader.costs import FuturesCosts
+    from trader.risk import RiskManager, RiskLimits
+    with pytest.raises(ValueError):
+        Portfolio(cash=100, costs=FuturesCosts(), risk=RiskManager(RiskLimits()), market="futures", leverage=2.0)

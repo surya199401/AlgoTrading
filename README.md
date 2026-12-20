@@ -88,8 +88,11 @@ Futures mode also:
 The EMA crossover is from Murphy (1999); the "close below EMA200" filter for shorts is our own addition and
 is not validated yet. In spot mode `trend_ls` trades exactly like `trend`.
 
-**Futures not yet validated:** the cloud bot stays on spot `trend` until the Scenario Tester's pass bar is met
-(BTC and ETH, 3 years and out-of-sample, base and stress funding).
+**Futures / shorts: REJECTED by the Scenario Tester (Dec 2026), research only, not for use.**
+On 3 years of BTC 4h data the short side lost money in every setting (0 of 5 closed shorts won with default
+limits), the worst day was -6.25%, and `trend_ls` did worse than spot `trend` under stress funding (+7.9% vs +16.0%).
+Shorts only helped in clear downtrends. Leverage is locked to 1x. Adding `--market` to the cloud workflow needs a
+fresh Risk Manager review.
 
 **India tax / legal caveat:** crypto futures on offshore exchanges raise questions this code cannot answer
 (how futures profits and losses are taxed, whether 1% TDS or GST applies, and whether the exchange is registered

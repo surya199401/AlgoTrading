@@ -2,10 +2,10 @@
  "cash": 50.0,
  "qty": 0.001061501433611186,
  "entry_price": 47056.03625999999,
- "last_bar": "2026-12-19 23:45:00+00:00",
+ "last_bar": "2026-12-20 00:00:00+00:00",
  "peak_equity": 100.13045608870753,
  "killed": false,
- "day": "2026-12-19",
- "day_start_equity": 100.0,
- "orders_today": 1
+ "day": "2026-12-20",
+ "day_start_equity": 99.8145108020075,
+ "orders_today": 0
 }

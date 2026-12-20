@@ -56,3 +56,13 @@ pip install pytest && python -m pytest -q tests
 - Zerodha: order APIs need a Kite Connect app, a whitelisted static IP, daily 2FA login, max 10 orders/second (SEBI rules from 1 April 2026).
 - Crypto in India: 30% tax on gains, losses can't be offset, 1% TDS on each sale.
 - Live trading will only be added with the owner's explicit go-ahead.
+
+## Agent roles (Claude Code)
+Strategy work goes through these roles, defined in `.claude/agents/`:
+| Role | File | Job |
+|---|---|---|
+| Trading Expert | `trading-expert.md` | Proposes or reviews a rule, explains why, and cites its source |
+| Developer | `developer.md` | Builds the approved rule with tests, no look-ahead, no real orders |
+| Scenario Tester | `scenario-tester.md` | Backtests across uptrend, downtrend, sideways, volatile and shock periods against the current bot |
+| Risk Manager | `risk-manager.md` | Independent check that can block a change; enforces the 2% daily loss, position size and kill-switch rules |
+| Performance Reviewer | `performance-reviewer.md` | Weekly review of paper trades against backtest expectations; flags rules that stop working |

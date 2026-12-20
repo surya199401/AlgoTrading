@@ -50,12 +50,26 @@ def _klines(params: dict) -> requests.Response:
 
 
 def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame:
-    """Most recent closed candles (drops the still-forming last candle)."""
-    r = _klines({"symbol": symbol, "interval": interval, "limit": limit + 1})
-    df = pd.DataFrame([row[:6] for row in r.json()], columns=["time"] + COLS)
+    """Most recent closed candles (drops the still-forming last candle).
+    Binance returns at most 1000 candles per request, so a larger `limit` is fetched in pages, walking
+    back in time with endTime. limit <= 999 is a single request, exactly as before."""
+    need, rows, end = limit + 1, [], None
+    while len(rows) < need:
+        params = {"symbol": symbol, "interval": interval, "limit": min(1000, need - len(rows))}
+        if end is not None:
+            params["endTime"] = end
+        batch = _klines(params).json()
+        if not batch:
+            break
+        rows = batch + rows
+        end = batch[0][0] - 1                     # next page ends just before this page's first candle
+        if len(batch) < params["limit"]:          # no older candles
+            break
+    df = pd.DataFrame([row[:6] for row in rows], columns=["time"] + COLS)
     df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
     df[COLS] = df[COLS].astype(float)
-    return df.set_index("time").iloc[:-1]
+    df = df.set_index("time")
+    return df[~df.index.duplicated()].sort_index().iloc[:-1]
 
 
 def load_csv(path: str) -> pd.DataFrame:
@@ -70,6 +84,45 @@ def load_csv(path: str) -> pd.DataFrame:
     return df.set_index(tcol).sort_index()[COLS].astype(float)
 
 
+FEAR_GREED_URL = "https://api.alternative.me/fng/"
+
+
+def _fear_greed_series(pairs) -> pd.Series:
+    """(UTC day, value) pairs -> Series indexed by UTC midnight Timestamps."""
+    s = pd.Series({pd.Timestamp(d, tz="UTC").normalize(): float(v) for d, v in pairs}, dtype=float)
+    return s.sort_index()
+
+
+def load_fear_greed(path: str = "data/fear_greed.csv") -> pd.Series:
+    """Crypto Fear & Greed history saved from alternative.me (rows "dd-mm-yyyy,value,class";
+    other lines, e.g. the JSON-ish header and footer, are skipped)."""
+    import re
+    pat = re.compile(r"^\s*(\d{2})-(\d{2})-(\d{4}),(\d+),")
+    pairs = []
+    with open(path) as f:
+        for line in f:
+            m = pat.match(line)
+            if m:
+                dd, mm, yyyy, v = m.groups()
+                pairs.append((f"{yyyy}-{mm}-{dd}", int(v)))
+    return _fear_greed_series(pairs)
+
+
+def fetch_fear_greed(limit: int = 2, log=print) -> pd.Series:
+    """Latest Crypto Fear & Greed values from alternative.me (free, no key). On any error returns an
+    empty Series, which makes the guard block new shorts (fail safe), and logs why."""
+    try:
+        r = requests.get(FEAR_GREED_URL, params={"limit": limit, "format": "json"}, timeout=20)
+        r.raise_for_status()
+        rows = r.json()["data"]
+        return _fear_greed_series(
+            (pd.Timestamp(int(row["timestamp"]), unit="s", tz="UTC").strftime("%Y-%m-%d"), int(row["value"]))
+            for row in rows)
+    except Exception as e:                       # noqa: BLE001 - any failure means "no data"
+        log(f"Fear & Greed fetch failed ({e!r}): no new shorts this run")
+        return pd.Series(dtype=float)
+
+
 def synthetic(n: int = 2000, seed: int = 7, start_price: float = 100.0, freq: str = "1h") -> pd.DataFrame:
     """Random-walk prices for tests and demos. Not real market data."""
     rng = np.random.default_rng(seed)
@@ -81,3 +134,12 @@ def synthetic(n: int = 2000, seed: int = 7, start_price: float = 100.0, freq: st
     return pd.DataFrame({"open": open_, "high": np.maximum(open_, close) + spread,
                          "low": np.minimum(open_, close) - spread, "close": close,
                          "volume": rng.uniform(1, 10, n)}, index=idx)
+
+
+def resample(bars: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """Combine candles into longer ones, e.g. rule="4h" turns 15m candles into 4h candles
+    (open first, high max, low min, close last, volume sum). Candles are labelled by their start time,
+    aligned to 00:00 UTC; empty periods are dropped."""
+    out = bars.resample(rule, label="left", closed="left").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+    return out.dropna(subset=["open", "close"])

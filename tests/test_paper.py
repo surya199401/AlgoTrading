@@ -22,3 +22,17 @@ def test_once_runs_catch_up_and_keep_state(tmp_path, monkeypatch):
 
     run()                                # nothing new: state unchanged
     assert json.load(open(tmp_path / "TEST_ema_cross_20_50.json")) == state
+
+
+def test_data_problem_detects_gaps_short_and_stale():
+    import pandas as pd
+    import trader.paper as paper
+    from trader import data
+    bars = data.synthetic(n=50, freq="4h")
+    assert paper._data_problem(bars, "4h", None) == ""
+    assert "gap" in paper._data_problem(bars.drop(bars.index[20]), "4h", None)
+    paper.CHECK_STALE = True
+    try:
+        assert "stale" in paper._data_problem(bars, "4h", None)
+    finally:
+        paper.CHECK_STALE = False

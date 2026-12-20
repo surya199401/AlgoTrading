@@ -169,4 +169,46 @@ class TrendLongShortFG(TrendLongShort):
         return super().signals(bars)
 
 
-STRATEGIES = {"ema": EmaCross, "trend": Trend, "trend_ls": TrendLongShort, "trend_ls_fg": TrendLongShortFG, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}
+def weekly_bear_regime(bars: pd.DataFrame, weeks: int = 50) -> pd.Series:
+    """Bear regime R2 (Trading Expert, Dec 2026; ported from the Scenario Tester's lib5.py) per bar,
+    decided at the bar's close using only weeks that closed before it:
+      the last COMPLETED weekly close (Monday 00:00 UTC to Sunday close, built from the bars' daily closes)
+      is below its `weeks`-week SMA, and that SMA is falling (below its value one week earlier).
+    Not enough history for the SMA -> False (no shorts)."""
+    idx = bars.index
+    step = pd.Series(idx, index=idx).diff().median() if len(idx) > 1 else pd.Timedelta(0)
+    step = pd.Timedelta(0) if pd.isna(step) else step
+    tc = idx + step                                                           # bar close time
+    d = bars["close"].resample("1D", label="left", closed="left").last().dropna()
+    wk = d.groupby(d.index - pd.to_timedelta(d.index.weekday, unit="D")).last()   # index = week's Monday
+    sma = wk.rolling(weeks).mean()
+    bear = (wk < sma) & (sma < sma.shift(1))
+    mon = tc.floor("D") - pd.to_timedelta(tc.weekday, unit="D")
+    key = mon - pd.Timedelta(days=7)                                          # last completed week
+    v = bear.astype(float).reindex(key).fillna(0).to_numpy() > 0
+    return pd.Series(v, index=idx)
+
+
+class BearLongShortFG(TrendLongShortFG):
+    """Bear-market mode (Trading Expert design BM2+G2, tested by the Scenario Tester, Dec 2026):
+      long  (+1) while EMA50 > EMA200 (same as `trend`)
+      short (-1) only in the weekly bear regime (see weekly_bear_regime) AND the `trend_ls` short rule
+                 (EMA50 < EMA200 and close < EMA200); when the regime ends the target goes flat
+      flat  (0)  otherwise
+    plus the G2 Fear & Greed guard of `trend_ls_fg` (no NEW short when the prior UTC day's value is <= 20
+    or missing). The 8% short hard stop is in the portfolio, unchanged. Needs >= 51 completed weeks of
+    4h candles for the 50-week SMA, so paper mode requests 2400 candles (~57 weeks, several Binance pages)."""
+    lookback = 2400
+
+    def __init__(self, fast: int = 50, slow: int = 200, weeks: int = 50, fear_greed=None, fear_greed_loader=None):
+        super().__init__(fast, slow, fear_greed, fear_greed_loader)
+        self.weeks, self.name = weeks, f"bear_ls_fg_{fast}_{slow}"
+        self.last_regime = None
+
+    def signals(self, bars):
+        ls = super().signals(bars)                       # trend_ls targets; sets self.last_short_ok
+        self.last_regime = weekly_bear_regime(bars, self.weeks)
+        return ls.where((ls >= 0) | self.last_regime, 0)
+
+
+STRATEGIES = {"ema": EmaCross, "trend": Trend, "trend_ls": TrendLongShort, "trend_ls_fg": TrendLongShortFG, "bear_ls_fg": BearLongShortFG, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}

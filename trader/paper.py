@@ -10,7 +10,22 @@ from .data import latest_binance
 from .portfolio import Portfolio
 from .risk import RiskManager
 
+CHECK_STALE = True   # tests on old synthetic candles switch this off
 INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+
+
+def _data_problem(bars, interval: str, lookback) -> str:
+    """Why the candles can't be trusted, or "" if they look fine: too few, gaps, or stale."""
+    step = pd.Timedelta(seconds=INTERVAL_SECONDS.get(interval, 60))
+    if len(bars) < 2:
+        return f"only {len(bars)} candles"
+    gaps = int((bars.index.to_series().diff().dropna() != step).sum())
+    if gaps:
+        return f"{gaps} gap(s) between candles"
+    age = pd.Timestamp.now(tz="UTC") - (bars.index[-1] + step)
+    if CHECK_STALE and age > 2 * step:
+        return f"latest closed candle is stale ({age})"
+    return ""
 
 
 def _save_json(obj, path: str) -> None:
@@ -92,6 +107,15 @@ def run(symbol, interval, strategy, costs, limits, capital, state_dir="paper_sta
     while True:
         lookback = getattr(strategy, "lookback", None)    # strategies needing a long warm-up ask for more candles
         bars = latest_binance(symbol, interval) if lookback is None else latest_binance(symbol, interval, limit=lookback)
+        if lookback and len(bars) < lookback:   # fewer candles than asked: slow indicators may not be ready
+            _log(f"warning: got {len(bars)} of {lookback} candles")
+        problem = _data_problem(bars, interval, lookback)
+        if problem:   # bad data: trade nothing and keep the saved state; the next check tries again
+            _log(f"DATA PROBLEM, skipping this check: {problem}")
+            if once:
+                return pf
+            time.sleep(INTERVAL_SECONDS.get(interval, 60))
+            continue
         sig = strategy.signals(bars)
         labels = getattr(strategy, "last_labels", None)
         short_ok = getattr(strategy, "last_short_ok", None)    # Fear & Greed guard (trend_ls_fg)

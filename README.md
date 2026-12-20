@@ -6,8 +6,8 @@ There is no live order code yet, on purpose. Nothing here sends real orders.
 ## What's here
 | Part | File | What it does |
 |---|---|---|
-| Data | `trader/data.py` | Binance public candles (no API key), CSV files (e.g. Zerodha exports), synthetic test data |
-| Strategies | `trader/strategy.py` | `ema` trend following, `trend` slow EMA 50/200 for 4h candles, `trend_ls` long + short version of `trend` (futures only), `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
+| Data | `trader/data.py` | Binance public candles (no API key; more than 1000 recent candles are fetched in pages), CSV files (e.g. Zerodha exports), synthetic test data |
+| Strategies | `trader/strategy.py` | `ema` trend following, `trend` slow EMA 50/200 for 4h candles, `trend_ls` long + short version of `trend` (futures only), `trend_ls_fg` / `bear_ls_fg` paper-account variants (below), `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
 | Scenario detector | `trader/regime.py` | Labels each candle warmup / shock / high_volatility / uptrend / downtrend / sideways |
 | Costs | `trader/costs.py` | Crypto spot fee + India's 1% TDS; crypto futures fee + funding; Zerodha NSE delivery and intraday charges (approximate) |
 | Risk | `trader/risk.py` | Max daily loss (default 2%), max position size, drawdown kill switch, daily order cap |
@@ -106,6 +106,7 @@ python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy scenario --capital 100
 python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls --market futures --capital 100   # pretend long + short
 python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls_fg --market futures --capital 100  # second cloud account
+python run_paper.py --symbol BTCUSDT --interval 4h --strategy bear_ls_fg --market futures --capital 100   # third cloud account
 python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --approve-resume   # human review done after a kill-switch fire
 ```
 Paper mode uses the new risk design (below) by default; `--risk old` gives the old one (50% cap, permanent kill switch).
@@ -116,10 +117,12 @@ If the computer was off, the next run catches up on the candles it missed.
 
 ### Paper trade in the cloud (no computer needed)
 `.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions, handling each new candle
-for two paper accounts, $100 starting capital each (change these under `env:` in the file):
+for three paper accounts, $100 starting capital each (change these under `env:` in the file):
 1. **main**: BTCUSDT 4h `trend` (EMA 50/200, buy-only, spot), state `BTCUSDT_ema_cross_50_200.json`.
 2. **second**: BTCUSDT 4h `trend_ls_fg` (pretend futures 1x, long and short), state
    `BTCUSDT_trend_ls_fg_50_200_futures.json`. See "Second paper account" below.
+3. **third**: BTCUSDT 4h `bear_ls_fg` (bear-market mode, pretend futures 1x), state
+   `BTCUSDT_bear_ls_fg_50_200_futures.json`. See "Third paper account" below.
 - Each run saves `paper_state/` (balance, trades CSV, `run_log.txt`) to the **`paper-state` branch**.
   Look there to review results.
 - Start a run by hand: **Actions > Paper trading > Run workflow**. Pause it: **Disable workflow**.
@@ -128,10 +131,10 @@ for two paper accounts, $100 starting capital each (change these under `env:` in
 - Free for public repos. Any candles missed between jobs are caught up.
 - It has no exchange keys, so it can never place real orders.
 - **Approve a resume after a kill-switch fire:** **Actions > Paper trading > Run workflow**, tick
-  `approve_resume`, run. It marks the latest fire of both accounts as reviewed (only the
+  `approve_resume`, run. It marks the latest fire of all three accounts as reviewed (only the
   `review_approved_fires` field changes), pushes the state, then trades as normal.
-  One tick approves **both** accounts, so review the kill-switch log of both before ticking it.
-- If either account fails 4 checks in a row, the job exits and both accounts wait for the next scheduled run.
+  One tick approves **all three** accounts, so review the kill-switch log of each before ticking it.
+- If any account fails 4 checks in a row, the job exits and all accounts wait for the next scheduled run.
 
 ### Risk design for the paper bots (Dec 2026 decision)
 Decided by the Market Strategist at Surya's request (Risk Manager option L2 at 25%, conservative version).
@@ -166,6 +169,22 @@ so these numbers say little about the last 8 years.
 - Same new risk design as above.
 - Success bar, fixed in advance: after 3 months it must **beat the buy-only bot on return / max drawdown**
   and **stay within -23.5% max drawdown**. No tuning of its rules during the 3 months.
+
+### Third paper account: `bear_ls_fg` (bear-market mode, 3-month trial, rules frozen)
+Added Dec 2026 after the Scenario Tester's bear-mode test: it passed 5 of 6 checks and **failed the 2023 H1
+sideways check**; its out-of-sample edge comes **mostly from the 2026 bear market**, so treat it as unproven.
+- Longs: same as `trend` (EMA50 > EMA200 on 4h candles).
+- Shorts only in the **weekly bear regime**: the last *completed* weekly close (weeks Monday 00:00 to Sunday
+  close UTC, built from the 4h candles; the still-open week is never used) is below its 50-week average, and
+  that average is falling (below its value a week earlier). Inside the regime the short rule is `trend_ls`'s
+  (EMA50 < EMA200 and close < EMA200). When the regime ends, or the 4h rule exits, the bot goes flat.
+- Same Fear & Greed guard as the second account (no new short when the previous UTC day's value is 20 or
+  lower, or missing), same 8% short hard stop, same new risk design, same funding assumption.
+- The 50-week average needs over a year of candles, so paper mode fetches the last 2400 4h candles
+  (about 57 weeks) from Binance in pages of up to 1000. Too little history means no shorts.
+- Backtest: `python run_backtest.py --source csv --csv data/BTCUSDT_4h.csv --market futures --strategy bear_ls_fg --risk new --capital 100`
+- Evaluation: same 3-month frozen trial and success bar as the second account (beat the buy-only bot on
+  return / max drawdown, stay within -23.5% max drawdown); no rule changes during the 3 months.
 ## Tests
 ```bash
 pip install pytest && python -m pytest -q tests

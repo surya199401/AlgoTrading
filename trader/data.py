@@ -50,12 +50,26 @@ def _klines(params: dict) -> requests.Response:
 
 
 def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame:
-    """Most recent closed candles (drops the still-forming last candle)."""
-    r = _klines({"symbol": symbol, "interval": interval, "limit": limit + 1})
-    df = pd.DataFrame([row[:6] for row in r.json()], columns=["time"] + COLS)
+    """Most recent closed candles (drops the still-forming last candle).
+    Binance returns at most 1000 candles per request, so a larger `limit` is fetched in pages, walking
+    back in time with endTime. limit <= 999 is a single request, exactly as before."""
+    need, rows, end = limit + 1, [], None
+    while len(rows) < need:
+        params = {"symbol": symbol, "interval": interval, "limit": min(1000, need - len(rows))}
+        if end is not None:
+            params["endTime"] = end
+        batch = _klines(params).json()
+        if not batch:
+            break
+        rows = batch + rows
+        end = batch[0][0] - 1                     # next page ends just before this page's first candle
+        if len(batch) < params["limit"]:          # no older candles
+            break
+    df = pd.DataFrame([row[:6] for row in rows], columns=["time"] + COLS)
     df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
     df[COLS] = df[COLS].astype(float)
-    return df.set_index("time").iloc[:-1]
+    df = df.set_index("time")
+    return df[~df.index.duplicated()].sort_index().iloc[:-1]
 
 
 def load_csv(path: str) -> pd.DataFrame:

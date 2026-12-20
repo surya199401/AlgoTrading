@@ -2,6 +2,7 @@
 
   python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --capital 100
   python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls_fg --market futures --capital 100
+  python run_paper.py --symbol BTCUSDT --interval 4h --strategy bear_ls_fg --market futures --capital 100
   python run_paper.py --strategy trend --interval 4h --approve-resume      # human review done after a kill-switch fire
 Stop with Ctrl+C. State and trade log are kept in paper_state/.
 Risk: the new design by default (25% position cap, trim at 50%, kill switch pauses 30 days, permanent on
@@ -34,7 +35,7 @@ strat = STRATEGIES[a.strategy]()
 if a.approve_resume:
     paper.approve_resume(a.symbol, strat, market)
     raise SystemExit(0)
-if hasattr(strat, "fear_greed_loader"):          # trend_ls_fg: fetch Fear & Greed on every check
+if hasattr(strat, "fear_greed_loader"):          # trend_ls_fg, bear_ls_fg: fetch Fear & Greed on every check
     strat.fear_greed_loader = lambda: data.fetch_fear_greed(log=paper._log)
 costs = FuturesCosts(funding=a.funding) if market == "futures" else CryptoCosts()
 limits = (RiskLimits.new_design(max_daily_loss_pct=a.max_daily_loss) if a.risk == "new"

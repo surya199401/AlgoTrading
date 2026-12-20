@@ -81,3 +81,12 @@ def synthetic(n: int = 2000, seed: int = 7, start_price: float = 100.0, freq: st
     return pd.DataFrame({"open": open_, "high": np.maximum(open_, close) + spread,
                          "low": np.minimum(open_, close) - spread, "close": close,
                          "volume": rng.uniform(1, 10, n)}, index=idx)
+
+
+def resample(bars: pd.DataFrame, rule: str) -> pd.DataFrame:
+    """Combine candles into longer ones, e.g. rule="4h" turns 15m candles into 4h candles
+    (open first, high max, low min, close last, volume sum). Candles are labelled by their start time,
+    aligned to 00:00 UTC; empty periods are dropped."""
+    out = bars.resample(rule, label="left", closed="left").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+    return out.dropna(subset=["open", "close"])

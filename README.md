@@ -7,9 +7,9 @@ There is no live order code yet, on purpose. Nothing here sends real orders.
 | Part | File | What it does |
 |---|---|---|
 | Data | `trader/data.py` | Binance public candles (no API key), CSV files (e.g. Zerodha exports), synthetic test data |
-| Strategies | `trader/strategy.py` | `ema` trend following, `trend` slow EMA 50/200 for 4h candles, `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
+| Strategies | `trader/strategy.py` | `ema` trend following, `trend` slow EMA 50/200 for 4h candles, `trend_ls` long + short version of `trend` (futures only), `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
 | Scenario detector | `trader/regime.py` | Labels each candle warmup / shock / high_volatility / uptrend / downtrend / sideways |
-| Costs | `trader/costs.py` | Crypto fee + India's 1% TDS; Zerodha NSE delivery and intraday charges (approximate) |
+| Costs | `trader/costs.py` | Crypto spot fee + India's 1% TDS; crypto futures fee + funding; Zerodha NSE delivery and intraday charges (approximate) |
 | Risk | `trader/risk.py` | Max daily loss (default 2%), max position size, drawdown kill switch, daily order cap |
 | Backtest | `trader/backtest.py` | Signal on a candle's close, fill at the next open, with slippage, compared against buy-and-hold |
 | Paper trading | `trader/paper.py` | Same rules on live candles with pretend money; logs every trade |
@@ -27,7 +27,12 @@ python run_backtest.py --source binance --symbol ETHUSDT --interval 4h --days 73
 python run_backtest.py --source csv --csv data/RELIANCE.csv --market nse-delivery --strategy ema
 python run_backtest.py --source binance --symbol BTCUSDT --interval 15m --days 365 --strategy scenario
 python run_backtest.py --source synthetic --strategy scenario      # offline smoke test
+python run_backtest.py --source csv --csv data/BTCUSDT_15m.csv --resample 4h --strategy trend
+python run_backtest.py --source csv --csv data/BTCUSDT_15m.csv --resample 4h --market futures --strategy trend_ls --capital 100
+python run_backtest.py --source csv --csv data/BTCUSDT_15m.csv --resample 4h --market futures --funding stress --strategy trend_ls
 ```
+`--resample 4h` combines smaller candles (e.g. saved 15m data) into 4h candles before testing
+(open = first, high = max, low = min, close = last, volume = sum; candles start at 00:00 UTC).
 Results go to `results/`. A strategy is only interesting if it beats buy-and-hold **after costs**,
 on more than one coin or stock, and over more than one time period.
 
@@ -49,12 +54,57 @@ adds a `scenario` column to `results/scenario_equity.csv`; paper mode logs the l
 The rules are textbook indicators (Wilder 1978, Murphy 1999) plus round-number thresholds; they are not
 copied from any trader and are not yet validated out-of-sample.
 
+### Market modes: spot (default) and futures (long + short)
+| `--market` | What it pretends to trade | Can short? | Costs per side |
+|---|---|---|---|
+| `crypto` (default) | Spot coins | No: a short signal (-1) means "be flat" | 0.1% fee, plus 1% TDS on each sale |
+| `futures` | USDT-margined perpetual futures, 1x, isolated margin | Yes | 0.05% taker fee, no TDS modelled, plus funding |
+| `nse-delivery` / `nse-intraday` | Indian shares via Zerodha | No | Zerodha charges (approximate) |
+
+All modes add 0.05% slippage per fill and use the same risk limits for longs and shorts
+(2% daily loss stop, 10% drawdown kill switch, 20 orders a day, position at most 50% of equity).
+Futures mode also:
+- **Funding** (`--funding`): charged on candles that open at 00:00, 08:00 and 16:00 UTC, on |qty| x price x rate.
+  `base` (default) = +0.01% each time, longs pay and shorts receive (a typical BTC rate).
+  `stress` = 0.03% each time, paid by **both** sides (a pessimistic case). Real funding changes every 8 hours
+  and can turn negative; these are assumptions, not exchange data.
+- **Short hard stop**: if a short is down more than 8% of its entry price at a candle's close, it is closed at the
+  next open, and no new short opens until the signal leaves "short". The gap between the stop price and the fill
+  is recorded (`stop_gap_pct` in the trade list).
+- Trade list sides are `BUY`/`SELL` (long) and `SHORT`/`COVER` (short), with `funding` paid by the position
+  (negative = received) and `liq_price`, the rough liquidation price at 1x (about +100% for a short).
+  PnL is after fees and funding. The backtest prints long-side and short-side PnL separately, plus total fees and funding.
+- A flip from long to short in one candle is two orders (close, then open), and the open is checked against the
+  risk limits again after the close.
+- Buy-and-hold is shown both as a futures position (paying funding for the whole period) and as plain spot.
+
+### `trend_ls` strategy (4h candles, futures)
+| Condition | Target |
+|---|---|
+| EMA50 > EMA200 | long (+1), same rule as `trend` |
+| EMA50 < EMA200 **and** close < EMA200 | short (-1) |
+| anything else, or first 200 candles | flat (0) |
+
+The EMA crossover is from Murphy (1999); the "close below EMA200" filter for shorts is our own addition and
+is not validated yet. In spot mode `trend_ls` trades exactly like `trend`.
+
+**Futures not yet validated:** the cloud bot stays on spot `trend` until the Scenario Tester's pass bar is met
+(BTC and ETH, 3 years and out-of-sample, base and stress funding).
+
+**India tax / legal caveat:** crypto futures on offshore exchanges raise questions this code cannot answer
+(how futures profits and losses are taxed, whether 1% TDS or GST applies, and whether the exchange is registered
+with FIU-IND). Funding and fees here are estimates and no tax is modelled for futures. Check with a tax adviser
+before trading futures for real.
+
 ## Paper trade
 ```bash
 python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy scenario --capital 100
+python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend_ls --market futures --capital 100   # pretend long + short
 ```
+Futures paper state is kept in its own files (`paper_state/<SYMBOL>_<strategy>_futures.json`), holding the
+signed position (negative = short), entry price, margin and funding.
 Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarting resumes.
 If the computer was off, the next run catches up on the candles it missed.
 

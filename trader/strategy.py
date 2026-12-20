@@ -1,5 +1,6 @@
-"""Strategies turn a price history into a target: 1 = be long, 0 = be flat
-(the scenario strategy also uses 0.5 = half of the maximum position).
+"""Strategies turn a price history into a target: 1 = be long, 0 = be flat, -1 = be short
+(the scenario strategy also uses 0.5 = half of the maximum position). Targets are in [-1, 1];
+in spot mode the engine treats a negative target as 0, because spot cannot short.
 They only see bars up to and including the current one, and the engine fills
 at the NEXT bar's open, so there is no look-ahead."""
 import pandas as pd
@@ -114,4 +115,24 @@ class Trend(EmaCross):
         super().__init__(fast, slow)
 
 
-STRATEGIES = {"ema": EmaCross, "trend": Trend, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}
+class TrendLongShort(Strategy):
+    """Two-way trend rule for 4-hour candles with a neutral zone (Trading Expert spec):
+      long  (+1) while EMA50 > EMA200                       (same as `trend`, Murphy 1999)
+      short (-1) while EMA50 < EMA200 AND close < EMA200    (close filter is our own addition)
+      flat  (0)  otherwise, and for the first 200 candles.
+    Shorts need --market futures; in spot mode the -1 is treated as flat, so this equals `trend`."""
+    lookback = 999            # paper mode: enough candles for EMA200 to settle
+
+    def __init__(self, fast: int = 50, slow: int = 200):
+        self.fast, self.slow, self.name = fast, slow, f"trend_ls_{fast}_{slow}"
+
+    def signals(self, bars):
+        c = bars["close"]
+        fast = c.ewm(span=self.fast, adjust=False).mean()
+        slow = c.ewm(span=self.slow, adjust=False).mean()
+        sig = (fast > slow).astype(int) - ((fast < slow) & (c < slow)).astype(int)
+        sig.iloc[: self.slow] = 0
+        return sig
+
+
+STRATEGIES = {"ema": EmaCross, "trend": Trend, "trend_ls": TrendLongShort, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}

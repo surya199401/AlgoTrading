@@ -58,9 +58,11 @@ pip install pytest && python -m pytest -q tests
 - Live trading will only be added with the owner's explicit go-ahead.
 
 ## Agent roles (Claude Code)
-Strategy work goes through three roles, defined in `.claude/agents/`:
+Strategy work goes through these roles, defined in `.claude/agents/`:
 | Role | File | Job |
 |---|---|---|
 | Trading Expert | `trading-expert.md` | Proposes or reviews a rule, explains why, and cites its source |
 | Developer | `developer.md` | Builds the approved rule with tests, no look-ahead, no real orders |
 | Scenario Tester | `scenario-tester.md` | Backtests across uptrend, downtrend, sideways, volatile and shock periods against the current bot |
+| Risk Manager | `risk-manager.md` | Independent check that can block a change; enforces the 2% daily loss, position size and kill-switch rules |
+| Performance Reviewer | `performance-reviewer.md` | Weekly review of paper trades against backtest expectations; flags rules that stop working |

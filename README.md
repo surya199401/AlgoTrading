@@ -7,7 +7,7 @@ There is no live order code yet, on purpose. Nothing here sends real orders.
 | Part | File | What it does |
 |---|---|---|
 | Data | `trader/data.py` | Binance public candles (no API key), CSV files (e.g. Zerodha exports), synthetic test data |
-| Strategies | `trader/strategy.py` | `ema` trend following, `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
+| Strategies | `trader/strategy.py` | `ema` trend following, `trend` slow EMA 50/200 for 4h candles, `rsi` mean reversion, `hold` baseline, `scenario` detector + playbook |
 | Scenario detector | `trader/regime.py` | Labels each candle warmup / shock / high_volatility / uptrend / downtrend / sideways |
 | Costs | `trader/costs.py` | Crypto fee + India's 1% TDS; Zerodha NSE delivery and intraday charges (approximate) |
 | Risk | `trader/risk.py` | Max daily loss (default 2%), max position size, drawdown kill switch, daily order cap |
@@ -51,6 +51,7 @@ copied from any trader and are not yet validated out-of-sample.
 
 ## Paper trade
 ```bash
+python run_paper.py --symbol BTCUSDT --interval 4h --strategy trend --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy ema --capital 100
 python run_paper.py --symbol BTCUSDT --interval 15m --strategy scenario --capital 100
 ```
@@ -58,8 +59,8 @@ Leave it running (Ctrl+C to stop). State is saved in `paper_state/`, so restarti
 If the computer was off, the next run catches up on the candles it missed.
 
 ### Paper trade in the cloud (no computer needed)
-`.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions, handling every 15m candle
-(BTCUSDT, 15m candles, `ema`, $100 starting capital; change these under `env:` in the file).
+`.github/workflows/paper-trade.yml` runs the paper trader on GitHub Actions, handling each new candle
+(BTCUSDT, 4h candles, `trend` (EMA 50/200), $100 starting capital; change these under `env:` in the file).
 - Each run saves `paper_state/` (balance, trades CSV, `run_log.txt`) to the **`paper-state` branch**.
   Look there to review results.
 - Start a run by hand: **Actions > Paper trading > Run workflow**. Pause it: **Disable workflow**.
@@ -88,3 +89,10 @@ Strategy work goes through these roles, defined in `.claude/agents/`:
 | Scenario Tester | `scenario-tester.md` | Backtests across uptrend, downtrend, sideways, volatile and shock periods against the current bot |
 | Risk Manager | `risk-manager.md` | Independent check that can block a change; enforces the 2% daily loss, position size and kill-switch rules |
 | Performance Reviewer | `performance-reviewer.md` | Weekly review of paper trades against backtest expectations; flags rules that stop working |
+
+## Why 4-hour candles (Dec 2026 test)
+On 3 years of BTCUSDT data with fees, slippage and India's 1% TDS, every rule on 15-minute candles lost money
+(about 6 round trips a week, each costing about 1.3% of the trade). `trend` on 4h candles made about +22% over
+3 years with the kill switch off (33 round trips, worst fall -23%), versus +6.5% for holding BTC (worst fall -52%),
+and +2.9% in the last 6 months while BTC fell 27%. It lost 13.7% on ETH over the same 3 years, so it is not proven:
+it needs months of paper trading before any conclusion.

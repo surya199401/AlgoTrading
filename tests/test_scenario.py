@@ -163,3 +163,12 @@ def test_paper_logs_label_and_requests_long_history(tmp_path, monkeypatch, capsy
     paper.run("TEST", "15m", Scenario(), CryptoCosts(), RiskLimits(), 100.0, state_dir=str(tmp_path), once=True)
     assert asked["limit"] == Scenario.lookback
     assert "scenario=" in capsys.readouterr().out
+
+
+def test_trend_strategy_is_slow_ema_with_long_lookback():
+    from trader.strategy import STRATEGIES, EmaCross
+    from trader import data
+    t = STRATEGIES["trend"]()
+    assert (t.fast, t.slow, t.name, t.lookback) == (50, 200, "ema_cross_50_200", 999)
+    bars = data.synthetic(n=1500)
+    assert t.signals(bars).equals(EmaCross(50, 200).signals(bars))

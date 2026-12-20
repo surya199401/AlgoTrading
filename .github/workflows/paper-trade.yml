@@ -1,4 +1,4 @@
-# Paper trading in the cloud. Each job runs for up to ~5.5 hours, handling every 15m candle as it
+# Paper trading in the cloud. Each job runs for up to ~5.5 hours, handling each candle as it
 # closes and saving paper_state/ to the `paper-state` branch after each one. GitHub often skips or
 # delays scheduled runs, so the schedule below only has to fire once in a while to keep a job going;
 # the concurrency group makes sure only one job trades at a time.
@@ -19,8 +19,8 @@ concurrency:
 
 env:
   SYMBOL: BTCUSDT
-  INTERVAL: 15m
-  STRATEGY: ema
+  INTERVAL: 4h                     # slower candles: far fewer trades, so fees and TDS eat less
+  STRATEGY: trend                  # EMA 50/200 on 4h candles (starts a fresh $100 paper account)
   CAPITAL: "100"                   # only used on the very first run; after that the saved balance is used
 
 jobs:
@@ -51,7 +51,7 @@ jobs:
       - name: Paper trade each candle as it closes (about 5.5 hours)
         env:
           RUN_SECONDS: "19800"
-          STEP_SECONDS: "900"        # 15m candles; match INTERVAL
+          STEP_SECONDS: "900"        # check every 15 minutes; a new 4h candle is picked up within 15 min of closing
         run: |
           end=$(( $(date +%s) + RUN_SECONDS ))
           fails=0

@@ -105,4 +105,13 @@ class Scenario(Strategy):
         return pd.Series(out, index=bars.index, dtype=float)
 
 
-STRATEGIES = {"ema": EmaCross, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}
+class Trend(EmaCross):
+    """Slow trend filter for 4-hour candles: long while EMA50 is above EMA200 (the classic
+    "golden cross", Murphy 1999). Trades rarely, so costs stay small."""
+    lookback = 999            # paper mode: enough candles for EMA200 to settle
+
+    def __init__(self, fast: int = 50, slow: int = 200):
+        super().__init__(fast, slow)
+
+
+STRATEGIES = {"ema": EmaCross, "trend": Trend, "rsi": RsiReversion, "hold": BuyAndHold, "scenario": Scenario}

@@ -1,121 +1,73 @@
 symbol,variant,period,ret,dd,worst_day,trips,fees
 ^NSEI,"trend 50/200, new risk (25% cap)","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2017 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",2024-25 correction,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, new risk (25% cap)",Last 12 months,0.0,0.0,0.0,0,0.0
+^NSEI,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),10.43,-3.92,-1.51,0,2.96
+^NSEI,"trend 50/200, new risk (25% cap)",2015-16 sideways,-0.82,-3.14,-0.69,1,20.87
+^NSEI,"trend 50/200, new risk (25% cap)",2017 uptrend,7.69,-1.18,-0.44,0,2.96
+^NSEI,"trend 50/200, new risk (25% cap)",2020 Covid shock,-4.81,-5.82,-1.95,1,17.62
+^NSEI,"trend 50/200, new risk (25% cap)",2020-21 uptrend,14.13,-2.08,-1.16,0,2.97
+^NSEI,"trend 50/200, new risk (25% cap)",2022 sideways / high vol,-4.59,-5.41,-1.6,2,40.44
+^NSEI,"trend 50/200, new risk (25% cap)",2024-25 correction,-4.04,-4.21,-0.69,1,19.02
+^NSEI,"trend 50/200, new risk (25% cap)",Last 12 months,-3.12,-3.3,-0.5,1,21.7
 ^NSEI,"trend 50/200, no limits (100%)","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2017 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",2024-25 correction,0.0,0.0,0.0,0,0.0
-^NSEI,"trend 50/200, no limits (100%)",Last 12 months,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2017 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",2024-25 correction,0.0,0.0,0.0,0,0.0
-^NSEI,"ema 20/50, new risk",Last 12 months,0.0,0.0,0.0,0,0.0
-^NSEI,buy and hold (100%),"2008 crash (downtrend, high vol)",-22.95,-26.51,-12.93,0,0.0
-^NSEI,buy and hold (100%),2009-10 recovery (uptrend),33.65,-4.06,-4.06,0,0.0
-^NSEI,buy and hold (100%),2015-16 sideways,-2.43,-12.25,-4.95,0,0.0
-^NSEI,buy and hold (100%),2017 uptrend,19.5,-2.04,-1.12,0,0.0
-^NSEI,buy and hold (100%),2020-21 uptrend,59.21,-1.92,-1.92,0,0.0
-^NSEI,buy and hold (100%),2022 sideways / high vol,1.79,-7.82,-3.89,0,0.0
-^NSEI,buy and hold (100%),2024-25 correction,-2.42,-7.35,-5.01,0,0.0
-^NSEI,buy and hold (100%),Last 12 months,0.96,-10.17,-9.73,0,0.0
+^NSEI,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),41.7,-14.63,-5.84,0,11.85
+^NSEI,"trend 50/200, no limits (100%)",2015-16 sideways,-16.8,-17.31,-5.92,2,74.56
+^NSEI,"trend 50/200, no limits (100%)",2017 uptrend,30.77,-4.11,-1.56,0,15.64
+^NSEI,"trend 50/200, no limits (100%)",2020 Covid shock,-18.33,-21.63,-8.3,1,28.93
+^NSEI,"trend 50/200, no limits (100%)",2020-21 uptrend,56.54,-7.23,-3.76,0,15.5
+^NSEI,"trend 50/200, no limits (100%)",2022 sideways / high vol,-13.44,-16.09,-4.78,2,90.98
+^NSEI,"trend 50/200, no limits (100%)",2024-25 correction,-11.97,-12.8,-2.12,1,39.51
+^NSEI,"trend 50/200, no limits (100%)",Last 12 months,-11.41,-12.07,-2.06,1,64.95
+^NSEI,"ema 20/50, new risk","2008 crash (downtrend, high vol)",-6.54,-7.44,-2.2,2,41.22
+^NSEI,"ema 20/50, new risk",2009-10 recovery (uptrend),18.07,-4.87,-1.88,2,43.92
+^NSEI,"ema 20/50, new risk",2015-16 sideways,-4.36,-7.22,-1.45,5,104.94
+^NSEI,"ema 20/50, new risk",2017 uptrend,7.75,-1.18,-0.45,0,3.3
+^NSEI,"ema 20/50, new risk",2020 Covid shock,-0.1,-1.15,-0.54,1,18.52
+^NSEI,"ema 20/50, new risk",2020-21 uptrend,14.82,-3.14,-1.24,1,27.24
+^NSEI,"ema 20/50, new risk",2022 sideways / high vol,-2.45,-4.09,-0.82,5,110.68
+^NSEI,"ema 20/50, new risk",2024-25 correction,-2.2,-2.2,-0.64,1,19.74
+^NSEI,"ema 20/50, new risk",Last 12 months,-1.33,-2.06,-0.53,2,46.73
+^NSEI,buy and hold (100%),"2008 crash (downtrend, high vol)",-50.83,-59.86,-12.2,0,0.0
+^NSEI,buy and hold (100%),2009-10 recovery (uptrend),96.63,-14.63,-5.84,0,0.0
+^NSEI,buy and hold (100%),2015-16 sideways,-8.61,-22.52,-5.92,0,0.0
+^NSEI,buy and hold (100%),2017 uptrend,34.82,-4.11,-1.56,0,0.0
+^NSEI,buy and hold (100%),2020 Covid shock,-15.78,-37.63,-12.98,0,0.0
+^NSEI,buy and hold (100%),2020-21 uptrend,90.15,-7.23,-3.76,0,0.0
+^NSEI,buy and hold (100%),2022 sideways / high vol,-3.18,-16.47,-4.78,0,0.0
+^NSEI,buy and hold (100%),2024-25 correction,-10.16,-15.65,-2.12,0,0.0
+^NSEI,buy and hold (100%),Last 12 months,-2.06,-15.56,-3.26,0,0.0
 ^NSEBANK,"trend 50/200, new risk (25% cap)","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, new risk (25% cap)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, new risk (25% cap)",2017 uptrend,0.0,0.0,0.0,0,0.0
+^NSEBANK,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),18.75,-4.25,-2.16,0,2.96
+^NSEBANK,"trend 50/200, new risk (25% cap)",2015-16 sideways,-5.66,-7.49,-2.29,1,22.4
+^NSEBANK,"trend 50/200, new risk (25% cap)",2017 uptrend,13.39,-1.69,-0.59,0,0.0
+^NSEBANK,"trend 50/200, new risk (25% cap)",2020 Covid shock,-6.39,-7.55,-2.22,1,17.88
 ^NSEBANK,"trend 50/200, new risk (25% cap)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
 ^NSEBANK,"trend 50/200, new risk (25% cap)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
 ^NSEBANK,"trend 50/200, new risk (25% cap)",2024-25 correction,0.0,0.0,0.0,0,0.0
 ^NSEBANK,"trend 50/200, new risk (25% cap)",Last 12 months,0.0,0.0,0.0,0,0.0
 ^NSEBANK,"trend 50/200, no limits (100%)","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2017 uptrend,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",2024-25 correction,0.0,0.0,0.0,0,0.0
-^NSEBANK,"trend 50/200, no limits (100%)",Last 12 months,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk","2008 crash (downtrend, high vol)",0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2015-16 sideways,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2017 uptrend,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",2024-25 correction,0.0,0.0,0.0,0,0.0
-^NSEBANK,"ema 20/50, new risk",Last 12 months,0.0,0.0,0.0,0,0.0
-^NSEBANK,buy and hold (100%),"2008 crash (downtrend, high vol)",-50.98,-53.39,-21.51,0,0.0
-^NSEBANK,buy and hold (100%),2009-10 recovery (uptrend),122.13,-4.76,-4.76,0,0.0
-^NSEBANK,buy and hold (100%),2015-16 sideways,-0.16,-24.54,-9.68,0,0.0
-^NSEBANK,buy and hold (100%),2017 uptrend,38.78,-4.06,-3.04,0,0.0
-^NSEBANK,buy and hold (100%),2020-21 uptrend,98.79,-9.39,-9.39,0,0.0
-^NSEBANK,buy and hold (100%),2022 sideways / high vol,13.48,-11.75,-5.69,0,0.0
-^NSEBANK,buy and hold (100%),2024-25 correction,0.17,-7.03,-2.47,0,0.0
-^NSEBANK,buy and hold (100%),Last 12 months,6.11,-16.73,-16.73,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2017 uptrend,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",2024-25 correction,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, new risk (25% cap)",Last 12 months,0.5,-2.97,-2.85,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2017 uptrend,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",2024-25 correction,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"trend 50/200, no limits (100%)",Last 12 months,1.95,-11.58,-11.14,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2015-16 sideways,-0.61,-5.95,-2.14,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2017 uptrend,10.02,-0.87,-0.46,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",2024-25 correction,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,"ema 20/50, new risk",Last 12 months,0.0,0.0,0.0,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2009-10 recovery (uptrend),74.45,-5.78,-5.78,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2015-16 sideways,-1.87,-18.03,-7.07,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2017 uptrend,30.17,-2.35,-1.23,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2020-21 uptrend,88.56,-1.99,-1.99,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2022 sideways / high vol,3.35,-9.14,-4.6,0,0.0
-NIFTYBEES.NS,buy and hold (100%),2024-25 correction,-2.75,-8.2,-5.53,0,0.0
-NIFTYBEES.NS,buy and hold (100%),Last 12 months,1.95,-11.61,-11.16,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2017 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",2024-25 correction,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, new risk (25% cap)",Last 12 months,1.57,-4.05,-4.05,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2015-16 sideways,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2017 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",2024-25 correction,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"trend 50/200, no limits (100%)",Last 12 months,6.39,-16.34,-16.34,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",2009-10 recovery (uptrend),0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",2015-16 sideways,-7.36,-8.86,-2.97,1,18.44
-BANKBEES.NS,"ema 20/50, new risk",2017 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",2020-21 uptrend,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",2022 sideways / high vol,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",2024-25 correction,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,"ema 20/50, new risk",Last 12 months,0.0,0.0,0.0,0,0.0
-BANKBEES.NS,buy and hold (100%),2009-10 recovery (uptrend),141.35,-5.16,-5.16,0,0.0
-BANKBEES.NS,buy and hold (100%),2015-16 sideways,1.15,-25.76,-9.83,0,0.0
-BANKBEES.NS,buy and hold (100%),2017 uptrend,40.63,-3.78,-3.0,0,0.0
-BANKBEES.NS,buy and hold (100%),2020-21 uptrend,103.73,-9.86,-9.86,0,0.0
-BANKBEES.NS,buy and hold (100%),2022 sideways / high vol,14.16,-11.9,-5.67,0,0.0
-BANKBEES.NS,buy and hold (100%),2024-25 correction,-0.12,-6.91,-2.76,0,0.0
-BANKBEES.NS,buy and hold (100%),Last 12 months,6.46,-16.52,-16.52,0,0.0
+^NSEBANK,"trend 50/200, no limits (100%)",2009-10 recovery (uptrend),75.01,-13.82,-8.19,0,11.85
+^NSEBANK,"trend 50/200, no limits (100%)",2015-16 sideways,-15.01,-21.08,-6.9,1,49.23
+^NSEBANK,"trend 50/200, no limits (100%)",2017 uptrend,52.37,-5.21,-1.8,0,0.0
+^NSEBANK,"trend 50/200, no limits (100%)",2020 Covid shock,-20.05,-23.88,-9.5,1,33.56
+^NSEBANK,"trend 50/200, no limits (100%)",2020-21 uptrend,39.27,-17.46,-5.1,0,20.79
+^NSEBANK,"trend 50/200, no limits (100%)",2022 sideways / high vol,-8.82,-17.7,-5.79,1,62.35
+^NSEBANK,"trend 50/200, no limits (100%)",2024-25 correction,-8.42,-10.76,-2.09,1,43.88
+^NSEBANK,"trend 50/200, no limits (100%)",Last 12 months,-17.37,-23.24,-3.82,2,144.12
+^NSEBANK,"ema 20/50, new risk","2008 crash (downtrend, high vol)",-11.85,-13.68,-2.03,4,78.99
+^NSEBANK,"ema 20/50, new risk",2009-10 recovery (uptrend),26.8,-6.19,-2.85,2,46.56
+^NSEBANK,"ema 20/50, new risk",2015-16 sideways,-2.03,-6.51,-1.69,4,85.86
+^NSEBANK,"ema 20/50, new risk",2017 uptrend,10.97,-1.59,-0.56,0,3.66
+^NSEBANK,"ema 20/50, new risk",2020 Covid shock,0.0,0.0,0.0,0,0.0
+^NSEBANK,"ema 20/50, new risk",2020-21 uptrend,12.12,-4.85,-1.64,2,51.44
+^NSEBANK,"ema 20/50, new risk",2022 sideways / high vol,-3.2,-5.64,-1.42,4,89.79
+^NSEBANK,"ema 20/50, new risk",2024-25 correction,-3.94,-4.12,-0.52,4,94.1
+^NSEBANK,"ema 20/50, new risk",Last 12 months,-1.11,-3.17,-0.83,2,47.13
+^NSEBANK,buy and hold (100%),"2008 crash (downtrend, high vol)",-58.27,-68.78,-12.62,0,0.0
+^NSEBANK,buy and hold (100%),2009-10 recovery (uptrend),192.79,-13.82,-8.19,0,0.0
+^NSEBANK,buy and hold (100%),2015-16 sideways,-9.15,-32.25,-6.9,0,0.0
+^NSEBANK,buy and hold (100%),2017 uptrend,52.37,-5.21,-1.8,0,0.0
+^NSEBANK,buy and hold (100%),2020 Covid shock,-28.27,-46.28,-16.73,0,0.0
+^NSEBANK,buy and hold (100%),2020-21 uptrend,98.12,-17.46,-6.69,0,0.0
+^NSEBANK,buy and hold (100%),2022 sideways / high vol,2.12,-18.33,-5.79,0,0.0
+^NSEBANK,buy and hold (100%),2024-25 correction,-4.22,-11.11,-2.09,0,0.0
+^NSEBANK,buy and hold (100%),Last 12 months,6.85,-18.32,-3.82,0,0.0

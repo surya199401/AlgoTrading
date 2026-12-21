@@ -1,0 +1,26 @@
+# Scenario test for Nifty / Bank Nifty on Yahoo daily candles. Runs on pushes to this research branch
+# only (Yahoo is reachable from GitHub runners) and commits research/nse/ back to the branch.
+name: NSE scenario test
+on:
+  push:
+    branches: [claude/project-thread-f5sc6u]
+    paths: [research/**, trader/**, .github/workflows/nse-research.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python research/nse_scenarios.py --out research/nse | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save results to the branch
+        run: |
+          git config user.name "paper-trader-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/nse && git commit -q -m "NSE scenario test results $(date -u +%Y-%m-%dT%H:%MZ)" && \
+            git push -q origin HEAD:${GITHUB_REF_NAME} || echo "nothing to commit"

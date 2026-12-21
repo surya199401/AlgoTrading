@@ -1,0 +1,74 @@
+# Paper trading for Nifty and Bank Nifty in the cloud, once a day after the NSE close.
+# Two pretend accounts that hold the ETFs a small account can actually buy: NIFTYBEES (tracks Nifty 50)
+# and BANKBEES (tracks Bank Nifty). Daily candles from Yahoo Finance; EMA 50/200 trend, long-only,
+# whole units, Zerodha delivery charges, new risk design (25% cap, 30-day kill-switch pause).
+# Pretend money only. This workflow has no broker keys and cannot place real orders.
+name: Paper trading NSE
+
+on:
+  schedule:
+    - cron: "45 10 * * 1-5"        # 16:15 IST, Mon-Fri (after the 15:30 close)
+    - cron: "30 13 * * 1-5"        # 19:00 IST backup in case GitHub skips the first; a repeat run is a no-op
+  push:                            # TEMPORARY: first run from the PR branch; remove before merge
+    branches: [claude/project-thread-f5sc6u]
+    paths: [.github/workflows/paper-trade-nse.yml]
+  workflow_dispatch:
+    inputs:
+      approve_resume:
+        description: "Kill switch reviewed by a human: approve resume for both NSE paper accounts"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write                  # to push paper_state/ to the paper-state-nse branch
+
+concurrency:
+  group: paper-trading-nse
+  cancel-in-progress: false
+
+env:
+  CAPITAL: "10000"                 # rupees, only used on the very first run
+  COMMON: "--source yahoo --interval 1d --market nse-delivery --strategy trend"
+  SYMBOLS: "NIFTYBEES.NS BANKBEES.NS"
+
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Load saved paper state
+        run: |
+          git config --global user.name  "paper-trader-bot"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin paper-state-nse >/dev/null; then
+            git fetch --depth=1 origin paper-state-nse
+            git worktree add --detach paper_state FETCH_HEAD
+          else
+            git worktree add --orphan -b paper-state-nse paper_state
+          fi
+
+      - name: Paper trade the latest closed daily candle
+        run: |
+          extra=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.approve_resume }}" = "true" ]; then
+            extra="--approve-resume"
+          fi
+          status=0
+          for sym in $SYMBOLS; do
+            python run_paper.py --symbol "$sym" $COMMON --capital "$CAPITAL" --once $extra 2>&1 \
+              | tee -a paper_state/run_log.txt || status=1
+          done
+          exit $status
+
+      - name: Save paper state
+        if: always()
+        run: |
+          cd paper_state && git add -A && { git diff --cached --quiet || {
+            git commit -q -m "NSE paper run $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin HEAD:refs/heads/paper-state-nse; }; }

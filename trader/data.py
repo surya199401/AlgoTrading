@@ -1,4 +1,5 @@
-"""Price data: Binance public candles (no API key needed), CSV files, or synthetic data for tests.
+"""Price data: Binance public candles (no API key needed), Yahoo Finance daily candles for NSE
+(Nifty, Bank Nifty and their ETFs), CSV files, or synthetic data for tests.
 Every loader returns a DataFrame indexed by UTC time with open/high/low/close/volume columns."""
 import os
 import time
@@ -70,6 +71,69 @@ def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame
     df[COLS] = df[COLS].astype(float)
     df = df.set_index("time")
     return df[~df.index.duplicated()].sort_index().iloc[:-1]
+
+
+# Yahoo Finance chart API (free, no key, unofficial). Serves NSE indexes and ETFs, e.g.
+# ^NSEI (Nifty 50), ^NSEBANK (Bank Nifty), NIFTYBEES.NS and BANKBEES.NS (ETFs that track them).
+YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]
+IST = "Asia/Kolkata"
+NSE_CLOSE_DONE = (15, 40)      # IST hour, minute after which today's daily candle counts as closed
+
+
+def _yahoo_chart(symbol: str, interval: str, rng: str) -> dict:
+    err = None
+    for host in YAHOO_HOSTS:
+        for attempt in range(3):
+            try:
+                r = requests.get(f"{host}/v8/finance/chart/{symbol}", timeout=30,
+                                 params={"interval": interval, "range": rng, "includeAdjustedClose": "false"},
+                                 headers={"User-Agent": "Mozilla/5.0 (paper-trading research bot)"})
+                if r.status_code == 429:            # rate limited: wait and retry
+                    err = requests.HTTPError(f"{host} returned 429")
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                r.raise_for_status()
+                res = r.json()["chart"]["result"]
+                if not res:
+                    raise ValueError(f"no data for {symbol}")
+                return res[0]
+            except (requests.RequestException, ValueError, KeyError) as e:
+                err = e
+                break
+    raise err
+
+
+def yahoo_frame(result: dict) -> pd.DataFrame:
+    """Yahoo chart JSON -> daily candles labelled by their IST trading date (as 00:00 UTC of that date).
+    Rows with missing prices (Yahoo sends some on holidays) are dropped."""
+    q = result["indicators"]["quote"][0]
+    days = (pd.to_datetime(result["timestamp"], unit="s", utc=True).tz_convert(IST)
+            .normalize().tz_localize(None).tz_localize("UTC"))
+    df = pd.DataFrame({c: q.get(c) for c in COLS}, index=days).rename_axis("time")
+    df["volume"] = df["volume"].fillna(0.0)
+    df = df.dropna(subset=["open", "high", "low", "close"]).astype(float)
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+def fetch_yahoo(symbol: str = "^NSEI", rng: str = "max") -> pd.DataFrame:
+    """Full daily history from Yahoo Finance (Nifty 50 starts Sep 2007)."""
+    return yahoo_frame(_yahoo_chart(symbol, "1d", rng))
+
+
+def drop_unfinished_nse_day(df: pd.DataFrame, now=None) -> pd.DataFrame:
+    """Drop today's candle while the NSE session is still open (before 15:40 IST)."""
+    now = (now or pd.Timestamp.now(tz="UTC")).tz_convert(IST)
+    if len(df) and df.index[-1].date() == now.date() and (now.hour, now.minute) < NSE_CLOSE_DONE:
+        return df.iloc[:-1]
+    return df
+
+
+def latest_yahoo(symbol: str, interval: str = "1d", limit: int = 300) -> pd.DataFrame:
+    """Most recent closed daily candles from Yahoo (only interval="1d" is supported)."""
+    if interval != "1d":
+        raise ValueError("Yahoo source supports daily candles (1d) only")
+    rng = "10y" if limit > 1000 else "5y"
+    return drop_unfinished_nse_day(fetch_yahoo(symbol, rng)).iloc[-limit:]
 
 
 def load_csv(path: str) -> pd.DataFrame:

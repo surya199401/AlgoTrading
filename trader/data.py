@@ -80,13 +80,18 @@ IST = "Asia/Kolkata"
 NSE_CLOSE_DONE = (15, 40)      # IST hour, minute after which today's daily candle counts as closed
 
 
-def _yahoo_chart(symbol: str, interval: str, rng: str) -> dict:
+def _yahoo_chart(symbol: str, interval: str, years) -> dict:
+    """years=None = all history. Uses period1/period2: Yahoo quietly turns range=max (and long
+    ranges) into monthly candles, but keeps daily candles for an explicit period."""
+    now = int(time.time())
+    period1 = 0 if years is None else now - int(years * 365.25 * 86400)
     err = None
     for host in YAHOO_HOSTS:
         for attempt in range(3):
             try:
                 r = requests.get(f"{host}/v8/finance/chart/{symbol}", timeout=30,
-                                 params={"interval": interval, "range": rng, "includeAdjustedClose": "false"},
+                                 params={"interval": interval, "period1": period1, "period2": now + 86400,
+                                         "includeAdjustedClose": "false"},
                                  headers={"User-Agent": "Mozilla/5.0 (paper-trading research bot)"})
                 if r.status_code == 429:            # rate limited: wait and retry
                     err = requests.HTTPError(f"{host} returned 429")
@@ -115,9 +120,14 @@ def yahoo_frame(result: dict) -> pd.DataFrame:
     return df[~df.index.duplicated(keep="last")].sort_index()
 
 
-def fetch_yahoo(symbol: str = "^NSEI", rng: str = "max") -> pd.DataFrame:
-    """Full daily history from Yahoo Finance (Nifty 50 starts Sep 2007)."""
-    return yahoo_frame(_yahoo_chart(symbol, "1d", rng))
+def fetch_yahoo(symbol: str = "^NSEI", years=None) -> pd.DataFrame:
+    """Daily history from Yahoo Finance, all of it by default (Nifty 50 starts Sep 2007).
+    Raises if the candles are not daily (Yahoo can silently send weekly/monthly ones)."""
+    df = yahoo_frame(_yahoo_chart(symbol, "1d", years))
+    if len(df) > 20 and df.index.to_series().diff().median() > pd.Timedelta(days=1):
+        raise ValueError(f"{symbol}: Yahoo sent non-daily candles (median gap "
+                         f"{df.index.to_series().diff().median()})")
+    return df
 
 
 def drop_unfinished_nse_day(df: pd.DataFrame, now=None) -> pd.DataFrame:
@@ -132,8 +142,8 @@ def latest_yahoo(symbol: str, interval: str = "1d", limit: int = 300) -> pd.Data
     """Most recent closed daily candles from Yahoo (only interval="1d" is supported)."""
     if interval != "1d":
         raise ValueError("Yahoo source supports daily candles (1d) only")
-    rng = "10y" if limit > 1000 else "5y"
-    return drop_unfinished_nse_day(fetch_yahoo(symbol, rng)).iloc[-limit:]
+    years = limit / 240 + 1          # about 245 NSE trading days a year
+    return drop_unfinished_nse_day(fetch_yahoo(symbol, years)).iloc[-limit:]
 
 
 def load_csv(path: str) -> pd.DataFrame:

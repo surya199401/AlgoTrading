@@ -55,3 +55,11 @@ def test_nse_paper_buys_whole_units_with_zerodha_charges(tmp_path, monkeypatch):
     assert state["qty"] * state["entry_price"] <= 10_000 * 0.25        # 25% position cap
     trades = (tmp_path / "NIFTYBEES.NS_ema_cross_5_20_trades.csv").read_text()
     assert "BUY" in trades
+
+
+def test_monthly_candles_from_yahoo_are_rejected(monkeypatch):
+    import pytest
+    months = pd.date_range("2020-01-01", periods=30, freq="MS").strftime("%Y-%m-%d")
+    monkeypatch.setattr(data, "_yahoo_chart", lambda s, i, y: _chart(months, [100.0] * 30))
+    with pytest.raises(ValueError, match="non-daily"):
+        data.fetch_yahoo("^NSEI")

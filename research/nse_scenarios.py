@@ -64,7 +64,8 @@ def main():
             lines += [f"## {sym}", f"download failed: {e!r}", ""]
             continue
         bars.to_csv(os.path.join(a.out, "data", sym.replace("^", "") + "_1d.csv"))
-        lines += [f"## {sym}: {len(bars)} days, {bars.index[0]:%Y-%m-%d} to {bars.index[-1]:%Y-%m-%d}", ""]
+        lines += [f"## {sym}: {len(bars)} days, {bars.index[0]:%Y-%m-%d} to {bars.index[-1]:%Y-%m-%d}", "",
+                  "last candles: " + ", ".join(f"{t:%a %d %b} {c:.2f}" for t, c in bars["close"].iloc[-4:].items()), ""]
         for name, make, limits in variants:
             eq, tr, log = backtest.run(bars, make(), ZerodhaEquityCosts(), limits, a.capital, 0.0005, False,
                                        auto_approve=True)

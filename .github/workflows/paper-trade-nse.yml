@@ -54,6 +54,10 @@ jobs:
             git worktree add --orphan -b paper-state-nse paper_state
           fi
 
+      - name: Test runs from the PR branch start from fresh pretend money
+        if: github.event_name == 'push'
+        run: cd paper_state && git rm -rq --ignore-unmatch . && rm -f *.json *.csv *.txt
+
       - name: Paper trade the latest closed daily candle
         run: |
           extra=""

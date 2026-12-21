@@ -1,0 +1,17 @@
+{
+ "cash": 7655.091263057622,
+ "qty": 8,
+ "entry_price": 292.7663051147461,
+ "last_bar": "2026-12-17 00:00:00+00:00",
+ "peak_equity": 10000.0,
+ "killed": false,
+ "day": "2026-12-17",
+ "day_start_equity": 10000.0,
+ "orders_today": 1,
+ "fires": 0,
+ "paused_until": null,
+ "review_approved_fires": 0,
+ "permanently_stopped": false,
+ "fire_direction": 0,
+ "flat_seen": false
+}

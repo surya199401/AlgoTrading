@@ -9,9 +9,6 @@ on:
   schedule:
     - cron: "45 10 * * 1-5"        # 16:15 IST, Mon-Fri (after the 15:30 close)
     - cron: "30 13 * * 1-5"        # 19:00 IST backup in case GitHub skips the first; a repeat run is a no-op
-  push:                            # TEMPORARY: first run from the PR branch; remove before merge
-    branches: [claude/project-thread-f5sc6u]
-    paths: [.github/workflows/paper-trade-nse.yml]
   workflow_dispatch:
     inputs:
       approve_resume:
@@ -57,10 +54,6 @@ jobs:
           else
             git worktree add --orphan -b paper-state-nse paper_state
           fi
-
-      - name: Test runs from the PR branch start from fresh pretend money
-        if: github.event_name == 'push'
-        run: cd paper_state && git rm -rq --ignore-unmatch . && rm -f *.json *.csv *.txt
 
       - name: Paper trade the latest closed daily candle
         run: |

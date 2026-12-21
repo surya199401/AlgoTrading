@@ -73,8 +73,9 @@ def latest_binance(symbol: str, interval: str, limit: int = 300) -> pd.DataFrame
     return df[~df.index.duplicated()].sort_index().iloc[:-1]
 
 
-# Yahoo Finance chart API (free, no key, unofficial). Serves NSE indexes and ETFs, e.g.
-# ^NSEI (Nifty 50), ^NSEBANK (Bank Nifty), NIFTYBEES.NS and BANKBEES.NS (ETFs that track them).
+# Yahoo Finance chart API (free, no key, unofficial). Serves NSE indexes, e.g. ^NSEI (Nifty 50) and
+# ^NSEBANK (Bank Nifty). Its ETF history (NIFTYBEES.NS, BANKBEES.NS) has missing days, zero prices and
+# an unadjusted 2019 split, so the paper bots use the index as a stand-in for the ETF that tracks it.
 YAHOO_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]
 IST = "Asia/Kolkata"
 NSE_CLOSE_DONE = (15, 40)      # IST hour, minute after which today's daily candle counts as closed
@@ -117,6 +118,7 @@ def yahoo_frame(result: dict) -> pd.DataFrame:
     df = pd.DataFrame({c: q.get(c) for c in COLS}, index=days).rename_axis("time")
     df["volume"] = df["volume"].fillna(0.0)
     df = df.dropna(subset=["open", "high", "low", "close"]).astype(float)
+    df = df[(df[["open", "high", "low", "close"]] > 0).all(axis=1)]     # Yahoo has some zero-price rows
     return df[~df.index.duplicated(keep="last")].sort_index()
 
 

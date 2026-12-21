@@ -46,14 +46,14 @@ def test_nse_paper_buys_whole_units_with_zerodha_charges(tmp_path, monkeypatch):
     sig = strat.signals(bars)
     for n in range(30, 300):             # replay day by day until the first buy
         monkeypatch.setattr(paper, "latest_yahoo", lambda s, i, n=n: bars.iloc[:n])
-        paper.run("NIFTYBEES.NS", "1d", strat, ZerodhaEquityCosts(), RiskLimits.new_design(), 10_000.0,
+        paper.run("^NSEI", "1d", strat, ZerodhaEquityCosts(), RiskLimits.new_design(), 10_000.0,
                   state_dir=str(tmp_path), once=True, source="yahoo", fractional=False)
-        state = json.load(open(tmp_path / "NIFTYBEES.NS_ema_cross_5_20.json"))
+        state = json.load(open(tmp_path / "^NSEI_ema_cross_5_20.json"))
         if state["qty"]:
             break
     assert sig.max() == 1 and state["qty"] == int(state["qty"]) > 0
     assert state["qty"] * state["entry_price"] <= 10_000 * 0.25        # 25% position cap
-    trades = (tmp_path / "NIFTYBEES.NS_ema_cross_5_20_trades.csv").read_text()
+    trades = (tmp_path / "^NSEI_ema_cross_5_20_trades.csv").read_text()
     assert "BUY" in trades
 
 

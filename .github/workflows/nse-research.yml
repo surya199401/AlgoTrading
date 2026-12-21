@@ -6,6 +6,10 @@ on:
     branches: [claude/project-thread-f5sc6u]
     paths: [research/**, trader/**, .github/workflows/nse-research.yml]
   workflow_dispatch:
+defaults:
+  run:
+    shell: bash                    # bash -eo pipefail: a failing command before | tee fails the step
+
 permissions:
   contents: write
 jobs:

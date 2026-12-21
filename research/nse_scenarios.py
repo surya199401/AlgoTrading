@@ -17,7 +17,7 @@ from trader.costs import ZerodhaEquityCosts
 from trader.risk import RiskLimits
 from trader.strategy import BuyAndHold, EmaCross, Trend
 
-SYMBOLS = ["^NSEI", "^NSEBANK", "NIFTYBEES.NS", "BANKBEES.NS"]
+SYMBOLS = ["^NSEI", "^NSEBANK"]   # Yahoo ETF history is too messy (see trader/data.py)
 PERIODS = {   # (start, end, kind) picked from Nifty history
     "2008 crash (downtrend, high vol)": ("2008-01-01", "2009-03-31"),
     "2009-10 recovery (uptrend)": ("2009-04-01", "2010-10-31"),
@@ -52,7 +52,7 @@ def main():
     os.makedirs(os.path.join(a.out, "data"), exist_ok=True)
     lines, rows = ["# NSE daily scenario test", "",
                    f"Capital Rs {a.capital:,.0f}, Zerodha delivery charges (STT 0.1% each side, stamp, "
-                   "exchange, GST, Rs 15.34 DP charge per sell), 0.05% slippage, whole units.", ""], []
+                   "exchange, GST, Rs 15.34 DP charge per sell), 0.05% slippage. Index price stands in for its ETF (NIFTYBEES / BANKBEES).", ""], []
     variants = [("trend 50/200, new risk (25% cap)", Trend, RiskLimits.new_design()),
                 ("trend 50/200, no limits (100%)", Trend, RiskLimits(1, 1, 1)),
                 ("ema 20/50, new risk", lambda: EmaCross(20, 50), RiskLimits.new_design()),
@@ -67,7 +67,7 @@ def main():
         lines += [f"## {sym}: {len(bars)} days, {bars.index[0]:%Y-%m-%d} to {bars.index[-1]:%Y-%m-%d}", "",
                   "last candles: " + ", ".join(f"{t:%a %d %b} {c:.2f}" for t, c in bars["close"].iloc[-4:].items()), ""]
         for name, make, limits in variants:
-            eq, tr, log = backtest.run(bars, make(), ZerodhaEquityCosts(), limits, a.capital, 0.0005, False,
+            eq, tr, log = backtest.run(bars, make(), ZerodhaEquityCosts(), limits, a.capital, 0.0005, True,
                                        auto_approve=True)
             m = backtest.metrics(eq, tr)
             yrs = (eq.index[-1] - eq.index[0]).days / 365.25

@@ -1,7 +1,7 @@
 # Paper trading for Nifty and Bank Nifty in the cloud, once a day after the NSE close.
-# Two pretend accounts that hold the ETFs a small account can actually buy: NIFTYBEES (tracks Nifty 50)
-# and BANKBEES (tracks Bank Nifty). Daily candles from Yahoo Finance; EMA 50/200 trend, long-only,
-# whole units, Zerodha delivery charges, new risk design (25% cap, 30-day kill-switch pause).
+# Two pretend accounts for the ETFs a small account can actually buy: NIFTYBEES (tracks Nifty 50)
+# and BANKBEES (tracks Bank Nifty), priced off the index itself (^NSEI, ^NSEBANK: Yahoo's ETF history is
+# unreliable). Daily candles from Yahoo Finance; EMA 50/200 trend, long-only, Zerodha delivery charges, new risk design (25% cap, 30-day kill-switch pause).
 # Pretend money only. This workflow has no broker keys and cannot place real orders.
 name: Paper trading NSE
 
@@ -19,6 +19,10 @@ on:
         type: boolean
         default: false
 
+defaults:
+  run:
+    shell: bash                    # bash -eo pipefail: a failing command before | tee fails the step
+
 permissions:
   contents: write                  # to push paper_state/ to the paper-state-nse branch
 
@@ -29,7 +33,7 @@ concurrency:
 env:
   CAPITAL: "10000"                 # rupees, only used on the very first run
   COMMON: "--source yahoo --interval 1d --market nse-delivery --strategy trend"
-  SYMBOLS: "NIFTYBEES.NS BANKBEES.NS"
+  SYMBOLS: "^NSEI ^NSEBANK"      # index prices stand in for the NIFTYBEES / BANKBEES ETFs
 
 jobs:
   paper:

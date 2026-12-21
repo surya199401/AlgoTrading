@@ -1,0 +1,26 @@
+# Research only: downloads free intraday Nifty / Bank Nifty candles from Yahoo (reachable from GitHub's
+# runners) and commits the CSVs back to this branch so backtests can run offline. No broker, no orders.
+name: Intraday data download
+on:
+  push:
+    branches: ["claude/project-thread-jqja1r"]
+    paths: ["research/intraday_fetch.py", ".github/workflows/intraday-data.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pandas requests
+      - run: python research/intraday_fetch.py --out research/intraday/data | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/intraday/data
+          git commit -m "Intraday Yahoo data $(date -u +%FT%H:%MZ)" || exit 0
+          git push

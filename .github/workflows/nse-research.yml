@@ -1,0 +1,21 @@
+# Scenario test for Nifty / Bank Nifty on Yahoo daily candles ("Run workflow" button). Runs on GitHub's
+# runners because Yahoo is reachable there; the report appears on the run's summary page.
+name: NSE scenario test
+on:
+  workflow_dispatch:
+defaults:
+  run:
+    shell: bash                    # bash -eo pipefail: a failing command before | tee fails the step
+
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python research/nse_scenarios.py --out research/nse | tee -a "$GITHUB_STEP_SUMMARY"

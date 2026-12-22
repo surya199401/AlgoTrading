@@ -4,6 +4,7 @@ Examples:
   python run_backtest.py --source binance --symbol BTCUSDT --interval 1h --days 365 --strategy ema
   python run_backtest.py --source csv --csv data/RELIANCE.csv --market nse-delivery --strategy rsi --capital 10000
   python run_backtest.py --source synthetic --strategy ema
+  python run_backtest.py --source yahoo --symbol NIFTYBEES.NS --market nse-delivery --strategy trend --risk new --capital 10000
   python run_backtest.py --source binance --symbol BTCUSDT --interval 15m --days 365 --strategy scenario
   python run_backtest.py --source csv --csv data/BTCUSDT_15m.csv --resample 4h --market futures --strategy trend_ls --capital 100
   python run_backtest.py --source csv --csv data/BTCUSDT_15m.csv --resample 4h --market futures --funding stress --strategy trend_ls
@@ -28,7 +29,7 @@ def build_costs(market, fee, funding="base"):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--source", choices=["binance", "csv", "synthetic"], default="synthetic")
+    p.add_argument("--source", choices=["binance", "yahoo", "csv", "synthetic"], default="synthetic")
     p.add_argument("--symbol", default="BTCUSDT")
     p.add_argument("--interval", default="1h")
     p.add_argument("--days", type=int, default=365)
@@ -58,6 +59,8 @@ def main():
 
     if a.source == "binance":
         bars = data.fetch_binance(a.symbol, a.interval, a.days)
+    elif a.source == "yahoo":                      # daily candles, full history
+        bars = data.fetch_yahoo(a.symbol)
     elif a.source == "csv":
         bars = data.load_csv(a.csv)
     else:

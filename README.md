@@ -185,6 +185,17 @@ sideways check**; its out-of-sample edge comes **mostly from the 2026 bear marke
 - Backtest: `python run_backtest.py --source csv --csv data/BTCUSDT_4h.csv --market futures --strategy bear_ls_fg --risk new --capital 100`
 - Evaluation: same 2-week frozen trial and success bar as the second account (beat the buy-only bot on
   return / max drawdown, stay within -23.5% max drawdown); no rule changes during the trial.
+## Nifty and Bank Nifty paper accounts (Dec 2026)
+
+Workflow `paper-trade-nse.yml` runs once a day after the NSE close (16:15 IST, backup 19:00 IST, Mon-Fri)
+and paper-trades two pretend Rs 10,000 accounts on daily candles from Yahoo Finance:
+`^NSEI` (stand-in for the NIFTYBEES ETF) and `^NSEBANK` (stand-in for BANKBEES). Rules: EMA 50/200 trend,
+long-only (a cash ETF can't be shorted overnight), Zerodha delivery charges, new risk design.
+State is saved to the `paper-state-nse` branch. Yahoo is not reachable from the Claude cloud sandbox, so
+backtests run in GitHub Actions: `nse-research.yml` ("Run workflow") runs `research/nse_scenarios.py`.
+Yahoo's ETF history has gaps, zero prices and an unadjusted 2019 split, so the index price is used.
+Results of the Dec 2026 scenario test: `research/nse/report.md`.
+
 ## Tests
 ```bash
 pip install pytest && python -m pytest -q tests

@@ -12,3 +12,7 @@
 2026-12-23 17:35:15Z  no new closed candle since 2026-12-23 00:00:00+00:00
 2026-12-23 17:35:15Z  resumed: cash=7500.00 qty=0.039052
 2026-12-23 17:35:15Z  no new closed candle since 2026-12-23 00:00:00+00:00
+2026-12-23 19:39:20Z  resumed: cash=7500.00 qty=0.097005
+2026-12-23 19:39:20Z  no new closed candle since 2026-12-23 00:00:00+00:00
+2026-12-23 19:39:20Z  resumed: cash=7500.00 qty=0.039052
+2026-12-23 19:39:20Z  no new closed candle since 2026-12-23 00:00:00+00:00

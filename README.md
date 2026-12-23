@@ -219,6 +219,7 @@ pip install pytest && python -m pytest -q tests
 Strategy work goes through these roles, defined in `.claude/agents/`:
 | Role | File | Job |
 |---|---|---|
+| Head Trader | `head-trader.md` | Leads the six roles below. Daily: is there a good trade, with entry and exit, or is the call to wait? Uses `daily_review.py`; cannot override the Risk Manager |
 | Trading Expert | `trading-expert.md` | Proposes or reviews a rule, explains why, and cites its source |
 | Developer | `developer.md` | Builds the approved rule with tests, no look-ahead, no real orders |
 | Scenario Tester | `scenario-tester.md` | Backtests across uptrend, downtrend, sideways, volatile and shock periods against the current bot |

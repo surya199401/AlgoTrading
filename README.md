@@ -187,7 +187,7 @@ sideways check**; its out-of-sample edge comes **mostly from the 2026 bear marke
   return / max drawdown, stay within -23.5% max drawdown); no rule changes during the trial.
 ## Nifty and Bank Nifty paper accounts (Dec 2026)
 
-Workflow `paper-trade-nse.yml` runs once a day after the NSE close (16:15 IST, backup 19:00 IST, Mon-Fri)
+Workflow `paper-trade-nse.yml` checks every 30 minutes from 15:45 to 23:15 IST, Mon-Sat (GitHub drops many scheduled runs; repeat checks change nothing)
 and paper-trades two pretend Rs 10,000 accounts on daily candles from Yahoo Finance:
 `^NSEI` (stand-in for the NIFTYBEES ETF) and `^NSEBANK` (stand-in for BANKBEES). Rules: EMA 50/200 trend,
 long-only (a cash ETF can't be shorted overnight), Zerodha delivery charges, new risk design.

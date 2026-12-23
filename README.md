@@ -196,6 +196,14 @@ backtests run in GitHub Actions: `nse-research.yml` ("Run workflow") runs `resea
 Yahoo's ETF history has gaps, zero prices and an unadjusted 2019 split, so the index price is used.
 Results of the Dec 2026 scenario test: `research/nse/report.md`.
 
+### Intraday (MIS) research backtest (Dec 2026, research only)
+`python research/intraday_fetch.py` downloads 5m/15m (~60 days) and 60m (~2 years) Yahoo candles to
+`research/intraday/data/` (run it in GitHub Actions; Yahoo is blocked in the sandbox).
+`python research/intraday_backtest.py [--data DIR] [--out DIR]` then backtests the Trading Expert's
+intraday rules (B0, B1, R1/R1h opening range, R2/R2b momentum, R3 VWAP, R4 gap fade, each with and
+without the expiry/RBI-day filter "F") on NIFTYBEES / BANKBEES, with the index as a check column.
+Writes `research/intraday/report.md` and `research/intraday/results.csv`. Not wired into paper trading.
+
 ## Tests
 ```bash
 pip install pytest && python -m pytest -q tests

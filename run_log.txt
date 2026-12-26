@@ -4789,3 +4789,12 @@
 == account: --strategy bear_ls_fg --interval 4h --market futures
 2026-12-26 07:45:14Z  resumed: cash=100.00 qty=0.000000
 2026-12-26 07:45:17Z  no new closed candle since 2026-12-26 00:00:00+00:00
+== account: --strategy trend --interval 4h
+2026-12-26 08:00:10Z  resumed: cash=100.00 qty=0.000000
+2026-12-26 08:00:12Z  bar 2026-12-26 04:00:00+00:00 close=49230.27 target=0 equity=100.00
+== account: --strategy trend_ls_fg --interval 4h --market futures
+2026-12-26 08:00:12Z  resumed: cash=100.00 qty=0.000000
+2026-12-26 08:00:13Z  bar 2026-12-26 04:00:00+00:00 close=49230.27 target=-1 [new short blocked: Fear & Greed <= 20 or unavailable] equity=100.00
+== account: --strategy bear_ls_fg --interval 4h --market futures
+2026-12-26 08:00:14Z  resumed: cash=100.00 qty=0.000000
+2026-12-26 08:00:17Z  bar 2026-12-26 04:00:00+00:00 close=49230.27 target=-1 [new short blocked: Fear & Greed <= 20 or unavailable] equity=100.00

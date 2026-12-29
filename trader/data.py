@@ -140,12 +140,47 @@ def drop_unfinished_nse_day(df: pd.DataFrame, now=None) -> pd.DataFrame:
     return df
 
 
-def latest_yahoo(symbol: str, interval: str = "1d", limit: int = 300) -> pd.DataFrame:
-    """Most recent closed daily candles from Yahoo (only interval="1d" is supported)."""
+def daily_from_hourly(result: dict) -> pd.DataFrame:
+    """Yahoo hourly chart JSON -> one candle per IST trading day (open first, high max, low min,
+    close last, volume sum), labelled like yahoo_frame."""
+    q = result["indicators"]["quote"][0]
+    idx = pd.to_datetime(result["timestamp"], unit="s", utc=True).tz_convert(IST)
+    h = pd.DataFrame({c: q.get(c) for c in COLS}, index=idx).dropna(subset=["open", "high", "low", "close"])
+    h = h[(h[["open", "high", "low", "close"]] > 0).all(axis=1)].astype(float)
+    if h.empty:
+        return pd.DataFrame(columns=COLS, dtype=float)
+    d = h.groupby(h.index.normalize()).agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+    d.index = d.index.tz_localize(None).tz_localize("UTC")
+    return d.rename_axis("time")
+
+
+def fill_missing_days(daily: pd.DataFrame, from_hourly: pd.DataFrame) -> pd.DataFrame:
+    """Add trading days the daily series is missing, using candles built from hourly data.
+    Yahoo's daily series sometimes lacks a finished day for hours (seen 22 and 28 Dec 2026)."""
+    extra = from_hourly[~from_hourly.index.isin(daily.index) & (from_hourly.index > daily.index[-30])] \
+        if len(daily) > 30 else from_hourly[~from_hourly.index.isin(daily.index)]
+    return pd.concat([daily, extra]).sort_index() if len(extra) else daily
+
+
+def latest_yahoo(symbol: str, interval: str = "1d", limit: int = 300, log=print) -> pd.DataFrame:
+    """Most recent closed daily candles from Yahoo (only interval="1d" is supported). Days missing
+    from the daily series in the last ~month are rebuilt from hourly candles (logged)."""
     if interval != "1d":
         raise ValueError("Yahoo source supports daily candles (1d) only")
     years = limit / 240 + 1          # about 245 NSE trading days a year
-    return drop_unfinished_nse_day(fetch_yahoo(symbol, years)).iloc[-limit:]
+    daily = fetch_yahoo(symbol, years)
+    try:
+        hourly = daily_from_hourly(_yahoo_chart(symbol, "1h", 40 / 365.25))
+        filled = fill_missing_days(daily, hourly)
+        added = filled.index.difference(daily.index)
+        if len(added):
+            log(f"{symbol}: Yahoo daily series lacked {', '.join(f'{t:%d %b}' for t in added)}; "
+                "rebuilt from hourly candles")
+        daily = filled
+    except Exception as e:                       # noqa: BLE001 - hourly is only a backup
+        log(f"{symbol}: hourly backup unavailable ({e!r})")
+    return drop_unfinished_nse_day(daily).iloc[-limit:]
 
 
 def load_csv(path: str) -> pd.DataFrame:

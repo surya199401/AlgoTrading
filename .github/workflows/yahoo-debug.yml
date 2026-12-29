@@ -1,0 +1,23 @@
+name: Yahoo debug (temporary)
+on:
+  push:
+    branches: [claude/project-thread-f5sc6u]
+    paths: [.github/workflows/yahoo-debug.yml]
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+          now = int(time.time())
+          for sym in ["^NSEI", "^NSEBANK"]:
+              for p1 in [now - 20*86400, now - 5*365*86400]:
+                  url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1={p1}&period2={now+86400}&includeAdjustedClose=false"
+                  r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})))["chart"]["result"][0]
+                  q = r["indicators"]["quote"][0]
+                  rows = [f"{time.strftime('%m-%d %H:%M', time.gmtime(t))}Z c={c}" for t, c in zip(r["timestamp"][-8:], q["close"][-8:])]
+                  print(f"::notice title={sym} p1-{(now-p1)//86400}d n={len(r['timestamp'])}::" + " | ".join(rows))
+                  m = r["meta"]
+                  print(f"::notice title={sym} meta::" + json.dumps({k: m.get(k) for k in ["regularMarketTime","dataGranularity","range","gmtoffset"]}))
+          PY

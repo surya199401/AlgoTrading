@@ -176,7 +176,7 @@ def latest_yahoo(symbol: str, interval: str = "1d", limit: int = 300, log=print)
         added = filled.index.difference(daily.index)
         if len(added):
             log(f"{symbol}: Yahoo daily series lacked {', '.join(f'{t:%d %b}' for t in added)}; "
-                "rebuilt from hourly candles")
+                "rebuilt from hourly candles (close can differ ~0.3% from the official NSE close)")
         daily = filled
     except Exception as e:                       # noqa: BLE001 - hourly is only a backup
         log(f"{symbol}: hourly backup unavailable ({e!r})")

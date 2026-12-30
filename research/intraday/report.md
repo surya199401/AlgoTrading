@@ -2,6 +2,169 @@
 
 RESEARCH ONLY. Paper results on Yahoo candles; not advice and not a live strategy.
 
+## Verdict, 1-minute run (six roles, 30 Dec 2026)
+
+- 20 sessions (2–30 Dec 2026). **No 1-minute rule passes**; all lose after costs on both ETFs except gap fade (2–3 trades, not seen on the index, fragile to entry minute).
+- Scenario Tester: 1-minute candles do not improve the gross edge over 5-minute candles for the same days; rules are negative on range days, the 18–22 Dec drop and the holiday week alike.
+- Risk Manager: no 1m rule may go to paper trading. A per-minute bot cannot run on GitHub Actions (cron is at most every 5 min and often late; a job is capped at 6 h, shorter than the session); it would need an always-on VPS, a reliable data feed (Kite Connect, paid) and stale-data / missed-minute / 15:15-flat safety rules.
+
+## 1-minute data (Dec 2026)
+
+2026-12-02 to 2026-12-30, 20 sessions of Yahoo 1-minute candles. **About 20 sessions is far too few to show an edge; read these as a sanity check only.**
+
+- Same engine and money rules as below (Rs 10,000, 50% per trade, next-bar-open fills, stop first if stop and target share a bar, flat at the 15:15 open, 2% daily loss stop, Zerodha intraday costs).
+- Rules: B1, R1 (09:15-09:29 range, enter 09:30), R2 (close of the 10:14 bar, enter 14:15), R2b (close of the 09:44 bar, enter 14:45), R3 VWAP (from the 09:29 bar's close, max 3 entries, ETF only), R4/M3 (gap fade, enter at the 09:16 open, stop/target checked every minute), M1 (09:15-09:19 range, >=0.05% open-to-close move, enter 09:20, stop at the other end of the range, target 10x risk; no trade if 09:20 opens beyond the stop), M2 (VWAP trend on closes of the 09:29..14:29 bars i.e. 09:30-14:30, max 2 entries, ETF only).
+- slip_% 0.02 is the base case; 0.05 is a stress test. long_only = yes: the rule's short trades are ignored (flat instead), entries are otherwise unchanged (the entry cap still counts the skipped shorts).
+- Filter F (this window): skip Dec 01, 04, 08, 10, 15, 22, 24, 29 2026 (expiries 1/8/15/22/29, RBI 4, post-Fed 10, thin pre-holiday 24).
+- avg_gross_%_trade is the raw price move per trade before fees and slippage; avg_%_trade is after all costs. best_day_share_% = best day's P&L / total net P&L (blank when net <= 0). fills_after_gap = entries/exits that landed on the next existing bar because a minute was missing.
+- Run with `--intervals 1m`: only this section and the 1m rows of results.csv are replaced; the 5m/15m/60m sections below are left as they were (re-running them on refreshed data changes their numbers).
+
+### ETF (tradable)
+
+| instrument | rule | slip_% | long_only | filter | trades | win_% | net_% | avg_gross_%_trade | avg_%_trade | profit_factor | max_dd_% | worst_day_% | best_day_% | best_day_share_% | fills_after_gap |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| NIFTYBEES | B1 | 0.02 | no | - | 20 | 30.0 | -3.02 | -0.177 | -0.322 | 0.24 | -3.02 | -0.59 | 0.46 |  | 0 |
+| NIFTYBEES | B1 | 0.02 | no | F | 13 | 30.8 | -1.89 | -0.157 | -0.303 | 0.28 | -1.89 | -0.62 | 0.46 |  | 0 |
+| NIFTYBEES | B1 | 0.05 | no | - | 20 | 20.0 | -3.59 | -0.177 | -0.382 | 0.19 | -3.59 | -0.62 | 0.43 |  | 0 |
+| NIFTYBEES | B1 | 0.05 | no | F | 13 | 23.1 | -2.26 | -0.157 | -0.363 | 0.23 | -2.26 | -0.65 | 0.43 |  | 0 |
+| NIFTYBEES | R1 | 0.02 | no | - | 18 | 33.3 | -1.5 | -0.021 | -0.167 | 0.34 | -1.62 | -0.33 | 0.37 |  | 0 |
+| NIFTYBEES | R1 | 0.02 | no | F | 12 | 41.7 | -0.67 | 0.032 | -0.114 | 0.54 | -1.15 | -0.3 | 0.39 |  | 0 |
+| NIFTYBEES | R1 | 0.05 | no | - | 18 | 22.2 | -2.0 | -0.021 | -0.227 | 0.24 | -2.07 | -0.36 | 0.34 |  | 0 |
+| NIFTYBEES | R1 | 0.05 | no | F | 12 | 33.3 | -1.02 | 0.032 | -0.174 | 0.39 | -1.33 | -0.33 | 0.36 |  | 0 |
+| NIFTYBEES | R1 | 0.02 | yes | - | 7 | 14.3 | -0.95 | -0.13 | -0.276 | 0.28 | -0.95 | -0.33 | 0.37 |  | 0 |
+| NIFTYBEES | R1 | 0.02 | yes | F | 4 | 25.0 | -0.34 | -0.034 | -0.18 | 0.54 | -0.47 | -0.26 | 0.39 |  | 0 |
+| NIFTYBEES | R2 | 0.02 | no | - | 19 | 21.1 | -1.15 | 0.021 | -0.125 | 0.15 | -1.15 | -0.22 | 0.11 |  | 0 |
+| NIFTYBEES | R2 | 0.02 | no | F | 12 | 25.0 | -0.56 | 0.052 | -0.094 | 0.25 | -0.6 | -0.14 | 0.11 |  | 0 |
+| NIFTYBEES | R2 | 0.05 | no | - | 19 | 15.8 | -1.69 | 0.021 | -0.185 | 0.06 | -1.69 | -0.25 | 0.09 |  | 0 |
+| NIFTYBEES | R2 | 0.05 | no | F | 12 | 25.0 | -0.91 | 0.052 | -0.154 | 0.1 | -0.91 | -0.17 | 0.09 |  | 0 |
+| NIFTYBEES | R2 | 0.02 | yes | - | 6 | 50.0 | -0.13 | 0.1 | -0.046 | 0.59 | -0.21 | -0.15 | 0.11 |  | 0 |
+| NIFTYBEES | R2 | 0.02 | yes | F | 4 | 75.0 | 0.06 | 0.174 | 0.028 | 1.41 | -0.14 | -0.14 | 0.12 | 209.4 | 0 |
+| NIFTYBEES | R2b | 0.02 | no | - | 19 | 5.3 | -1.25 | 0.009 | -0.137 | 0.09 | -1.25 | -0.16 | 0.12 |  | 0 |
+| NIFTYBEES | R2b | 0.02 | no | F | 12 | 8.3 | -0.77 | 0.014 | -0.132 | 0.13 | -0.85 | -0.16 | 0.12 |  | 0 |
+| NIFTYBEES | R2b | 0.05 | no | - | 19 | 5.3 | -1.79 | 0.009 | -0.197 | 0.05 | -1.79 | -0.19 | 0.09 |  | 0 |
+| NIFTYBEES | R2b | 0.05 | no | F | 12 | 8.3 | -1.12 | 0.014 | -0.192 | 0.07 | -1.14 | -0.19 | 0.09 |  | 0 |
+| NIFTYBEES | R2b | 0.02 | yes | - | 7 | 14.3 | -0.4 | 0.027 | -0.119 | 0.22 | -0.48 | -0.16 | 0.12 |  | 0 |
+| NIFTYBEES | R2b | 0.02 | yes | F | 4 | 25.0 | -0.16 | 0.068 | -0.078 | 0.43 | -0.23 | -0.16 | 0.12 |  | 0 |
+| NIFTYBEES | R3 | 0.02 | no | - | 59 | 8.5 | -4.05 | -0.0 | -0.146 | 0.1 | -4.05 | -0.33 | 0.09 |  | 0 |
+| NIFTYBEES | R3 | 0.02 | no | F | 39 | 2.6 | -3.02 | -0.019 | -0.165 | 0.02 | -3.02 | -0.33 | -0.17 |  | 0 |
+| NIFTYBEES | R3 | 0.05 | no | - | 59 | 5.1 | -5.71 | -0.0 | -0.206 | 0.06 | -5.71 | -0.42 | 0.04 |  | 0 |
+| NIFTYBEES | R3 | 0.05 | no | F | 39 | 2.6 | -4.13 | -0.019 | -0.225 | 0.01 | -4.13 | -0.42 | -0.26 |  | 0 |
+| NIFTYBEES | R3 | 0.02 | yes | - | 30 | 6.7 | -2.37 | -0.021 | -0.167 | 0.05 | -2.37 | -0.22 | 0.02 |  | 0 |
+| NIFTYBEES | R3 | 0.02 | yes | F | 19 | 0.0 | -1.62 | -0.032 | -0.178 | 0.0 | -1.62 | -0.22 | -0.02 |  | 0 |
+| NIFTYBEES | R4/M3 | 0.02 | no | - | 3 | 100.0 | 0.53 | 0.515 | 0.37 | inf | 0.0 | 0.14 | 0.2 | 36.8 | 0 |
+| NIFTYBEES | R4/M3 | 0.02 | no | F | 2 | 100.0 | 0.39 | 0.55 | 0.404 | inf | 0.0 | 0.19 | 0.2 | 50.2 | 0 |
+| NIFTYBEES | R4/M3 | 0.05 | no | - | 3 | 100.0 | 0.45 | 0.515 | 0.31 | inf | 0.0 | 0.11 | 0.17 | 37.6 | 0 |
+| NIFTYBEES | R4/M3 | 0.05 | no | F | 2 | 100.0 | 0.33 | 0.55 | 0.345 | inf | 0.0 | 0.16 | 0.17 | 50.5 | 0 |
+| NIFTYBEES | R4/M3 | 0.02 | yes | - | 0 |  | 0.0 |  |  |  | 0.0 | 0.0 | 0.0 |  | 0 |
+| NIFTYBEES | R4/M3 | 0.02 | yes | F | 0 |  | 0.0 |  |  |  | 0.0 | 0.0 | 0.0 |  | 0 |
+| NIFTYBEES | M1 | 0.02 | no | - | 16 | 37.5 | -1.46 | -0.038 | -0.184 | 0.27 | -1.7 | -0.3 | 0.19 |  | 0 |
+| NIFTYBEES | M1 | 0.02 | no | F | 11 | 45.5 | -0.78 | 0.005 | -0.141 | 0.41 | -1.1 | -0.3 | 0.19 |  | 0 |
+| NIFTYBEES | M1 | 0.05 | no | - | 16 | 31.2 | -1.91 | -0.038 | -0.244 | 0.17 | -2.09 | -0.33 | 0.16 |  | 0 |
+| NIFTYBEES | M1 | 0.05 | no | F | 11 | 45.5 | -1.11 | 0.005 | -0.201 | 0.25 | -1.29 | -0.33 | 0.16 |  | 0 |
+| NIFTYBEES | M1 | 0.02 | yes | - | 4 | 0.0 | -0.74 | -0.238 | -0.384 | 0.0 | -0.74 | -0.21 | -0.15 |  | 0 |
+| NIFTYBEES | M1 | 0.02 | yes | F | 3 | 0.0 | -0.54 | -0.222 | -0.368 | 0.0 | -0.54 | -0.21 | -0.15 |  | 0 |
+| NIFTYBEES | M2 | 0.02 | no | - | 40 | 10.0 | -2.6 | 0.008 | -0.138 | 0.13 | -2.6 | -0.22 | 0.09 |  | 0 |
+| NIFTYBEES | M2 | 0.02 | no | F | 26 | 0.0 | -2.07 | -0.023 | -0.169 | 0.0 | -2.07 | -0.22 | -0.09 |  | 0 |
+| NIFTYBEES | M2 | 0.05 | no | - | 40 | 5.0 | -3.73 | 0.008 | -0.198 | 0.08 | -3.73 | -0.28 | 0.04 |  | 0 |
+| NIFTYBEES | M2 | 0.05 | no | F | 26 | 0.0 | -2.8 | -0.023 | -0.229 | 0.0 | -2.8 | -0.28 | -0.15 |  | 0 |
+| NIFTYBEES | M2 | 0.02 | yes | - | 20 | 10.0 | -1.55 | -0.016 | -0.162 | 0.08 | -1.55 | -0.16 | 0.13 |  | 0 |
+| NIFTYBEES | M2 | 0.02 | yes | F | 13 | 0.0 | -1.12 | -0.034 | -0.18 | 0.0 | -1.12 | -0.13 | -0.02 |  | 0 |
+| BANKBEES | B1 | 0.02 | no | - | 20 | 35.0 | -2.22 | -0.091 | -0.236 | 0.51 | -2.22 | -0.68 | 0.87 |  | 0 |
+| BANKBEES | B1 | 0.02 | no | F | 13 | 38.5 | -1.99 | -0.182 | -0.328 | 0.42 | -2.0 | -0.69 | 0.54 |  | 0 |
+| BANKBEES | B1 | 0.05 | no | - | 20 | 30.0 | -2.77 | -0.091 | -0.296 | 0.44 | -2.77 | -0.71 | 0.84 |  | 0 |
+| BANKBEES | B1 | 0.05 | no | F | 13 | 38.5 | -2.35 | -0.182 | -0.388 | 0.36 | -2.35 | -0.72 | 0.51 |  | 0 |
+| BANKBEES | R1 | 0.02 | no | - | 20 | 25.0 | -2.62 | -0.139 | -0.285 | 0.28 | -3.0 | -0.33 | 0.38 |  | 0 |
+| BANKBEES | R1 | 0.02 | no | F | 13 | 38.5 | -1.02 | -0.026 | -0.172 | 0.5 | -1.4 | -0.33 | 0.38 |  | 0 |
+| BANKBEES | R1 | 0.05 | no | - | 20 | 20.0 | -3.17 | -0.139 | -0.344 | 0.22 | -3.49 | -0.36 | 0.36 |  | 0 |
+| BANKBEES | R1 | 0.05 | no | F | 13 | 30.8 | -1.38 | -0.026 | -0.231 | 0.4 | -1.7 | -0.36 | 0.36 |  | 0 |
+| BANKBEES | R1 | 0.02 | yes | - | 10 | 0.0 | -2.51 | -0.398 | -0.543 | 0.0 | -2.51 | -0.33 | -0.13 |  | 0 |
+| BANKBEES | R1 | 0.02 | yes | F | 5 | 0.0 | -1.23 | -0.391 | -0.537 | 0.0 | -1.23 | -0.33 | -0.2 |  | 0 |
+| BANKBEES | R2 | 0.02 | no | - | 19 | 15.8 | -2.0 | -0.083 | -0.229 | 0.04 | -2.02 | -0.32 | 0.04 |  | 0 |
+| BANKBEES | R2 | 0.02 | no | F | 12 | 16.7 | -1.28 | -0.085 | -0.231 | 0.03 | -1.28 | -0.24 | 0.04 |  | 0 |
+| BANKBEES | R2 | 0.05 | no | - | 19 | 5.3 | -2.52 | -0.083 | -0.289 | 0.01 | -2.52 | -0.35 | 0.02 |  | 0 |
+| BANKBEES | R2 | 0.05 | no | F | 12 | 8.3 | -1.61 | -0.085 | -0.291 | 0.01 | -1.61 | -0.27 | 0.02 |  | 0 |
+| BANKBEES | R2 | 0.02 | yes | - | 9 | 22.2 | -0.71 | -0.026 | -0.172 | 0.04 | -0.74 | -0.17 | 0.03 |  | 0 |
+| BANKBEES | R2 | 0.02 | yes | F | 3 | 33.3 | -0.31 | -0.076 | -0.222 | 0.01 | -0.31 | -0.17 | 0.0 |  | 0 |
+| BANKBEES | R2b | 0.02 | no | - | 19 | 5.3 | -1.75 | -0.053 | -0.199 | 0.03 | -1.75 | -0.21 | 0.06 |  | 1 |
+| BANKBEES | R2b | 0.02 | no | F | 12 | 8.3 | -1.03 | -0.04 | -0.186 | 0.05 | -1.03 | -0.21 | 0.06 |  | 1 |
+| BANKBEES | R2b | 0.05 | no | - | 19 | 5.3 | -2.27 | -0.053 | -0.259 | 0.01 | -2.27 | -0.24 | 0.03 |  | 1 |
+| BANKBEES | R2b | 0.05 | no | F | 12 | 8.3 | -1.36 | -0.04 | -0.246 | 0.02 | -1.36 | -0.24 | 0.03 |  | 1 |
+| BANKBEES | R2b | 0.02 | yes | - | 7 | 0.0 | -0.74 | -0.084 | -0.23 | 0.0 | -0.74 | -0.2 | -0.04 |  | 0 |
+| BANKBEES | R2b | 0.02 | yes | F | 2 | 0.0 | -0.3 | -0.183 | -0.329 | 0.0 | -0.3 | -0.2 | -0.1 |  | 0 |
+| BANKBEES | R3 | 0.02 | no | - | 58 | 10.3 | -3.36 | 0.02 | -0.126 | 0.34 | -3.36 | -0.34 | 0.36 |  | 0 |
+| BANKBEES | R3 | 0.02 | no | F | 37 | 8.1 | -2.73 | -0.014 | -0.16 | 0.14 | -2.73 | -0.34 | 0.36 |  | 0 |
+| BANKBEES | R3 | 0.05 | no | - | 58 | 8.6 | -4.97 | 0.02 | -0.186 | 0.24 | -4.97 | -0.43 | 0.33 |  | 0 |
+| BANKBEES | R3 | 0.05 | no | F | 37 | 5.4 | -3.76 | -0.014 | -0.22 | 0.1 | -3.76 | -0.42 | 0.33 |  | 0 |
+| BANKBEES | R3 | 0.02 | yes | - | 29 | 6.9 | -1.85 | 0.008 | -0.138 | 0.3 | -2.18 | -0.22 | 0.54 |  | 0 |
+| BANKBEES | R3 | 0.02 | yes | F | 18 | 5.6 | -1.56 | -0.042 | -0.188 | 0.01 | -1.56 | -0.22 | -0.05 |  | 0 |
+| BANKBEES | R4/M3 | 0.02 | no | - | 2 | 100.0 | 0.53 | 0.722 | 0.576 | inf | 0.0 | 0.22 | 0.31 | 58.9 | 0 |
+| BANKBEES | R4/M3 | 0.02 | no | F | 2 | 100.0 | 0.53 | 0.722 | 0.576 | inf | 0.0 | 0.22 | 0.31 | 58.9 | 0 |
+| BANKBEES | R4/M3 | 0.05 | no | - | 2 | 100.0 | 0.47 | 0.722 | 0.516 | inf | 0.0 | 0.19 | 0.28 | 59.9 | 0 |
+| BANKBEES | R4/M3 | 0.05 | no | F | 2 | 100.0 | 0.47 | 0.722 | 0.516 | inf | 0.0 | 0.19 | 0.28 | 59.9 | 0 |
+| BANKBEES | R4/M3 | 0.02 | yes | - | 1 | 100.0 | 0.31 | 0.823 | 0.676 | inf | 0.0 | 0.31 | 0.31 | 100.0 | 0 |
+| BANKBEES | R4/M3 | 0.02 | yes | F | 1 | 100.0 | 0.31 | 0.823 | 0.676 | inf | 0.0 | 0.31 | 0.31 | 100.0 | 0 |
+| BANKBEES | M1 | 0.02 | no | - | 20 | 25.0 | -1.89 | -0.06 | -0.206 | 0.42 | -2.47 | -0.33 | 0.51 |  | 0 |
+| BANKBEES | M1 | 0.02 | no | F | 13 | 38.5 | -0.57 | 0.048 | -0.098 | 0.7 | -1.16 | -0.33 | 0.51 |  | 0 |
+| BANKBEES | M1 | 0.05 | no | - | 20 | 25.0 | -2.44 | -0.06 | -0.265 | 0.33 | -2.97 | -0.36 | 0.48 |  | 0 |
+| BANKBEES | M1 | 0.05 | no | F | 13 | 38.5 | -0.93 | 0.048 | -0.158 | 0.57 | -1.46 | -0.36 | 0.48 |  | 0 |
+| BANKBEES | M1 | 0.02 | yes | - | 9 | 0.0 | -2.01 | -0.338 | -0.483 | 0.0 | -2.01 | -0.33 | -0.04 |  | 0 |
+| BANKBEES | M1 | 0.02 | yes | F | 5 | 0.0 | -1.18 | -0.368 | -0.513 | 0.0 | -1.18 | -0.33 | -0.17 |  | 0 |
+| BANKBEES | M2 | 0.02 | no | - | 39 | 7.7 | -3.19 | -0.031 | -0.177 | 0.16 | -3.19 | -0.48 | 0.36 |  | 0 |
+| BANKBEES | M2 | 0.02 | no | F | 25 | 8.0 | -1.96 | -0.024 | -0.17 | 0.16 | -1.96 | -0.25 | 0.36 |  | 0 |
+| BANKBEES | M2 | 0.05 | no | - | 39 | 5.1 | -4.27 | -0.031 | -0.237 | 0.11 | -4.27 | -0.54 | 0.34 |  | 0 |
+| BANKBEES | M2 | 0.05 | no | F | 25 | 4.0 | -2.65 | -0.024 | -0.23 | 0.11 | -2.65 | -0.31 | 0.33 |  | 0 |
+| BANKBEES | M2 | 0.02 | yes | - | 19 | 5.3 | -1.91 | -0.072 | -0.218 | 0.01 | -1.91 | -0.25 | 0.01 |  | 0 |
+| BANKBEES | M2 | 0.02 | yes | F | 12 | 8.3 | -1.07 | -0.047 | -0.193 | 0.01 | -1.07 | -0.14 | 0.01 |  | 0 |
+
+### Index check (signal idea only)
+
+| instrument | rule | slip_% | long_only | filter | trades | win_% | net_% | avg_gross_%_trade | avg_%_trade | profit_factor | max_dd_% | worst_day_% | best_day_% | best_day_share_% | fills_after_gap |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| NSEI | B1 | 0.02 | no | - | 20 | 35.0 | -3.69 | -0.229 | -0.374 | 0.2 | -3.69 | -0.59 | 0.55 |  | 0 |
+| NSEI | B1 | 0.02 | no | F | 13 | 38.5 | -1.82 | -0.136 | -0.282 | 0.31 | -1.82 | -0.59 | 0.55 |  | 0 |
+| NSEI | R1 | 0.02 | no | - | 20 | 35.0 | -1.6 | -0.015 | -0.161 | 0.4 | -1.86 | -0.37 | 0.4 |  | 0 |
+| NSEI | R1 | 0.02 | no | F | 13 | 38.5 | -1.14 | -0.03 | -0.176 | 0.41 | -1.45 | -0.36 | 0.4 |  | 0 |
+| NSEI | R2 | 0.02 | no | - | 19 | 5.3 | -1.36 | 0.002 | -0.144 | 0.06 | -1.36 | -0.19 | 0.08 |  | 0 |
+| NSEI | R2 | 0.02 | no | F | 12 | 8.3 | -0.76 | 0.019 | -0.127 | 0.1 | -0.76 | -0.17 | 0.08 |  | 0 |
+| NSEI | R2b | 0.02 | no | - | 19 | 5.3 | -1.45 | -0.007 | -0.153 | 0.05 | -1.45 | -0.16 | 0.08 |  | 0 |
+| NSEI | R2b | 0.02 | no | F | 12 | 8.3 | -0.77 | 0.018 | -0.128 | 0.1 | -0.79 | -0.16 | 0.08 |  | 0 |
+| NSEI | R4/M3 | 0.02 | no | - | 3 | 66.7 | -0.02 | 0.13 | -0.016 | 0.93 | -0.36 | -0.36 | 0.22 |  | 0 |
+| NSEI | R4/M3 | 0.02 | no | F | 2 | 50.0 | -0.14 | 0.004 | -0.142 | 0.6 | -0.36 | -0.36 | 0.22 |  | 0 |
+| NSEI | M1 | 0.02 | no | - | 17 | 35.3 | -1.42 | -0.022 | -0.168 | 0.42 | -1.54 | -0.34 | 0.46 |  | 0 |
+| NSEI | M1 | 0.02 | no | F | 11 | 36.4 | -0.93 | -0.023 | -0.169 | 0.44 | -1.19 | -0.34 | 0.46 |  | 0 |
+| NSEBANK | B1 | 0.02 | no | - | 20 | 30.0 | -2.89 | -0.145 | -0.291 | 0.42 | -2.89 | -0.75 | 0.68 |  | 0 |
+| NSEBANK | B1 | 0.02 | no | F | 13 | 38.5 | -2.04 | -0.169 | -0.314 | 0.41 | -2.04 | -0.75 | 0.68 |  | 0 |
+| NSEBANK | R1 | 0.02 | no | - | 20 | 25.0 | -2.29 | -0.085 | -0.231 | 0.41 | -2.61 | -0.38 | 0.57 |  | 0 |
+| NSEBANK | R1 | 0.02 | no | F | 13 | 38.5 | -0.58 | 0.058 | -0.088 | 0.73 | -1.29 | -0.38 | 0.57 |  | 0 |
+| NSEBANK | R2 | 0.02 | no | - | 19 | 10.5 | -1.93 | -0.059 | -0.205 | 0.05 | -1.93 | -0.34 | 0.06 |  | 0 |
+| NSEBANK | R2 | 0.02 | no | F | 12 | 8.3 | -1.33 | -0.077 | -0.223 | 0.04 | -1.33 | -0.22 | 0.06 |  | 0 |
+| NSEBANK | R2b | 0.02 | no | - | 19 | 10.5 | -1.61 | -0.024 | -0.17 | 0.05 | -1.61 | -0.18 | 0.07 |  | 0 |
+| NSEBANK | R2b | 0.02 | no | F | 12 | 16.7 | -0.85 | 0.004 | -0.143 | 0.09 | -0.86 | -0.18 | 0.07 |  | 0 |
+| NSEBANK | R4/M3 | 0.02 | no | - | 2 | 50.0 | -0.18 | -0.029 | -0.175 | 0.55 | -0.39 | -0.39 | 0.21 |  | 0 |
+| NSEBANK | R4/M3 | 0.02 | no | F | 2 | 50.0 | -0.18 | -0.029 | -0.175 | 0.55 | -0.39 | -0.39 | 0.21 |  | 0 |
+| NSEBANK | M1 | 0.02 | no | - | 19 | 26.3 | -2.33 | -0.101 | -0.247 | 0.35 | -2.85 | -0.41 | 0.52 |  | 0 |
+| NSEBANK | M1 | 0.02 | no | F | 12 | 41.7 | -0.51 | 0.062 | -0.084 | 0.71 | -1.08 | -0.4 | 0.52 |  | 0 |
+
+### Buy & hold over the same window (first 09:15 open to last close, costs ignored)
+
+| instrument | kind | from | to | buy_hold_% |
+|---|---|---|---|---|
+| NIFTYBEES | ETF | 2026-12-02 | 2026-12-30 | -2.88 |
+| NSEI | index check | 2026-12-02 | 2026-12-30 | -2.52 |
+| BANKBEES | ETF | 2026-12-02 | 2026-12-30 | -1.98 |
+| NSEBANK | index check | 2026-12-02 | 2026-12-30 | -1.92 |
+
+### 1m data notes
+
+- NIFTYBEES 1m: dropped bar at/after 15:30: 2026-12-30 15:30:00
+- NIFTYBEES 1m: 20 sessions, 0 missing minutes (09:15-15:29, not forward-filled); 0 fills used the next existing bar (all rules, 0.02% slippage, no filter)
+- NSEI 1m: dropped bar at/after 15:30: 2026-12-30 15:30:00
+- NSEI 1m: 20 sessions, 0 missing minutes (09:15-15:29, not forward-filled); 0 fills used the next existing bar (all rules, 0.02% slippage, no filter)
+- BANKBEES 1m: dropped bar at/after 15:30: 2026-12-30 15:30:00
+- BANKBEES 1m: 20 sessions, 23 missing minutes (09:15-15:29, not forward-filled); 1 fills used the next existing bar (all rules, 0.02% slippage, no filter)
+- NSEBANK 1m: dropped bar at/after 15:30: 2026-12-30 15:30:00
+- NSEBANK 1m: 20 sessions, 0 missing minutes (09:15-15:29, not forward-filled); 0 fills used the next existing bar (all rules, 0.02% slippage, no filter)
+
 ## Verdict (six roles, 21 Dec 2026)
 
 - **No intraday rule makes money after costs** on NIFTYBEES or BANKBEES, on 5m/15m (38 sessions) or 60m (483 sessions, Dec 2024 to Dec 2026).

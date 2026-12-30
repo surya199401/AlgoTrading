@@ -1,5 +1,7 @@
 """Download free intraday candles for Nifty / Bank Nifty from Yahoo Finance and save them as CSV.
-Yahoo keeps 5m and 15m candles for the last ~60 days and 60m candles for ~730 days.
+Yahoo keeps 1m candles for the last ~30 days (at most 7 days per request), 5m and 15m candles for the
+last ~60 days and 60m candles for ~730 days. 1m files are MERGED with what is already saved, so running
+this regularly builds up a longer free 1-minute archive over time.
 Runs on GitHub's runners (Yahoo is blocked in some sandboxes). Times are saved in IST."""
 import argparse
 import os
@@ -11,11 +13,12 @@ import requests
 HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"]
 SYMBOLS = ["^NSEI", "^NSEBANK", "NIFTYBEES.NS", "BANKBEES.NS"]
 # interval -> how many days back Yahoo allows (a little under its limit)
-INTERVALS = {"5m": 59, "15m": 59, "60m": 725}
+INTERVALS = {"1m": 29, "5m": 59, "15m": 59, "60m": 725}
+CHUNK_DAYS = {"1m": 7}          # Yahoo refuses 1m requests longer than 7 days
 
 
-def chart(symbol, interval, days):
-    now = int(time.time())
+def chart(symbol, interval, days, now=None):
+    now = now or int(time.time())
     err = None
     for host in HOSTS:
         for attempt in range(3):
@@ -53,13 +56,29 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     for sym in SYMBOLS:
         for iv, days in INTERVALS.items():
+            name = sym.replace("^", "").replace(".NS", "")
+            path = f"{a.out}/{name}_{iv}.csv"
             try:
-                df = frame(chart(sym, iv, days))
+                step = CHUNK_DAYS.get(iv, days)
+                end, parts = int(time.time()), []
+                for start_back in range(0, days, step):          # newest chunk first
+                    parts.append(frame(chart(sym, iv, min(step, days - start_back), end - start_back * 86400)))
+                    time.sleep(0.5)
+                df = pd.concat(parts)
             except Exception as e:      # noqa: BLE001
                 print(f"FAILED {sym} {iv}: {e}")
                 continue
-            name = sym.replace("^", "").replace(".NS", "")
-            df.to_csv(f"{a.out}/{name}_{iv}.csv")
+            if iv in CHUNK_DAYS and os.path.exists(path):          # keep older 1m history we saved before
+                old = pd.read_csv(path, index_col=0, parse_dates=True)
+                df = pd.concat([old, df])
+            df = df[~df.index.duplicated(keep="last")].sort_index()
+            if df.empty:
+                print(f"SKIPPED {sym} {iv}: Yahoo returned no candles, kept the saved file")
+                continue
+            if os.path.exists(path) and len(df) < 0.5 * sum(1 for _ in open(path)):
+                print(f"SKIPPED {sym} {iv}: only {len(df)} candles, far fewer than saved; kept the saved file")
+                continue
+            df.to_csv(path)
             print(f"{sym} {iv}: {len(df)} candles {df.index[0]} -> {df.index[-1]}")
             time.sleep(1)
 

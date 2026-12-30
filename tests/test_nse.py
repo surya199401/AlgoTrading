@@ -63,3 +63,30 @@ def test_monthly_candles_from_yahoo_are_rejected(monkeypatch):
     monkeypatch.setattr(data, "_yahoo_chart", lambda s, i, y: _chart(months, [100.0] * 30))
     with pytest.raises(ValueError, match="non-daily"):
         data.fetch_yahoo("^NSEI")
+
+
+def test_missing_daily_row_is_rebuilt_from_hourly_candles(monkeypatch):
+    """Yahoo's daily series lacked 22 Dec 2026 for hours; the hourly candles had it."""
+    hours = [pd.Timestamp(f"2026-12-22 {h:02d}:15", tz="Asia/Kolkata") for h in range(9, 16)]
+    hourly = {"timestamp": [int(t.timestamp()) for t in hours], "indicators": {"quote": [{
+        "open": [100.0 + i for i in range(7)], "high": [110.0] * 7, "low": [90.0 + i for i in range(7)],
+        "close": [101.0 + i for i in range(7)], "volume": [1.0] * 7}]}}
+    daily = _chart(["2026-12-18", "2026-12-21", "2026-12-23"], [100.0, 101.0, 102.0])
+    monkeypatch.setattr(data, "_yahoo_chart", lambda s, i, y: hourly if i == "1h" else daily)
+    logs = []
+    bars = data.latest_yahoo("^NSEI", limit=10, log=logs.append)
+    assert list(bars.index.strftime("%d")) == ["18", "21", "22", "23"]
+    day = bars.loc[pd.Timestamp("2026-12-22", tz="UTC")]
+    assert (day.open, day.high, day.low, day.close, day.volume) == (100.0, 110.0, 90.0, 107.0, 7.0)
+    assert "22 Dec" in logs[0]
+
+
+def test_hourly_backup_failure_keeps_daily_data(monkeypatch):
+    daily = _chart(["2026-12-18", "2026-12-21"], [100.0, 101.0])
+    def chart(s, i, y):
+        if i == "1h":
+            raise ValueError("down")
+        return daily
+    monkeypatch.setattr(data, "_yahoo_chart", chart)
+    logs = []
+    assert len(data.latest_yahoo("^NSEI", limit=10, log=logs.append)) == 2 and "unavailable" in logs[0]

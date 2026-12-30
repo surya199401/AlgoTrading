@@ -7,8 +7,10 @@ name: Paper trading NSE
 
 on:
   schedule:
-    - cron: "45 10 * * 1-5"        # 16:15 IST, Mon-Fri (after the 15:30 close)
-    - cron: "30 13 * * 1-5"        # 19:00 IST backup in case GitHub skips the first; a repeat run is a no-op
+    # Every 30 min from 15:45 to 23:15 IST, Mon-Sat. GitHub often drops scheduled runs on this repo
+    # (none of the two daily times fired on 23 Dec 2026), so there are many wake-ups; after the first one
+    # that saves a candle, the rest find "no new closed candle" and change nothing. Saturday catches Friday.
+    - cron: "15,45 10-17 * * 1-6"
   workflow_dispatch:
     inputs:
       approve_resume:

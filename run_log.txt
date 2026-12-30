@@ -54,3 +54,9 @@
 2026-12-29 20:53:58Z  no new closed candle since 2026-12-29 00:00:00+00:00
 2026-12-29 20:53:59Z  resumed: cash=7500.00 qty=0.039052
 2026-12-29 20:53:59Z  no new closed candle since 2026-12-29 00:00:00+00:00
+2026-12-30 21:41:29Z  resumed: cash=7500.00 qty=0.097005
+^NSEI: Yahoo daily series lacked 30 Dec; rebuilt from hourly candles (close can differ ~0.3% from the official NSE close)
+2026-12-30 21:41:30Z  bar 2026-12-30 00:00:00+00:00 close=25078.65 target=1 equity=9932.75
+2026-12-30 21:41:30Z  resumed: cash=7500.00 qty=0.039052
+^NSEBANK: Yahoo daily series lacked 30 Dec; rebuilt from hourly candles (close can differ ~0.3% from the official NSE close)
+2026-12-30 21:41:30Z  bar 2026-12-30 00:00:00+00:00 close=62653.45 target=1 equity=9946.73

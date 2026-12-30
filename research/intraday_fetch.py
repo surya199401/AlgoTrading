@@ -72,6 +72,12 @@ def main():
                 old = pd.read_csv(path, index_col=0, parse_dates=True)
                 df = pd.concat([old, df])
             df = df[~df.index.duplicated(keep="last")].sort_index()
+            if df.empty:
+                print(f"SKIPPED {sym} {iv}: Yahoo returned no candles, kept the saved file")
+                continue
+            if os.path.exists(path) and len(df) < 0.5 * sum(1 for _ in open(path)):
+                print(f"SKIPPED {sym} {iv}: only {len(df)} candles, far fewer than saved; kept the saved file")
+                continue
             df.to_csv(path)
             print(f"{sym} {iv}: {len(df)} candles {df.index[0]} -> {df.index[-1]}")
             time.sleep(1)

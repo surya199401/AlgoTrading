@@ -199,10 +199,15 @@ Results of the Dec 2026 scenario test: `research/nse/report.md`.
 ### Intraday (MIS) research backtest (Dec 2026, research only)
 `python research/intraday_fetch.py` downloads 5m/15m (~60 days) and 60m (~2 years) Yahoo candles to
 `research/intraday/data/` (run it in GitHub Actions; Yahoo is blocked in the sandbox).
-`python research/intraday_backtest.py [--data DIR] [--out DIR]` then backtests the Trading Expert's
-intraday rules (B0, B1, R1/R1h opening range, R2/R2b momentum, R3 VWAP, R4 gap fade, each with and
-without the expiry/RBI-day filter "F") on NIFTYBEES / BANKBEES, with the index as a check column.
-Writes `research/intraday/report.md` and `research/intraday/results.csv`. Not wired into paper trading.
+`python research/intraday_backtest.py [--data DIR] [--out DIR] [--intervals 1m,5m,15m,60m]` then backtests the
+Trading Expert's intraday rules (B0, B1, R1/R1h opening range, R2/R2b momentum, R3 VWAP, R4 gap fade, each with
+and without the expiry/RBI-day filter "F") on NIFTYBEES / BANKBEES, with the index as a check column.
+On 1-minute data it also runs M1 (5-minute opening range, 10x risk target), M2 (VWAP trend, 2 entries,
+signals 09:30-14:30) and M3 (= R4 with stops checked every minute), plus 0.05% slippage-stress and
+long-only rows and an ETF buy & hold line. `--intervals` (default all) picks which intervals to run; rows
+and report sections of intervals not run are kept (e.g. `--intervals 1m` only replaces the
+"1-minute data" section). Writes `research/intraday/report.md` and `research/intraday/results.csv`.
+Not wired into paper trading.
 
 ## Tests
 ```bash

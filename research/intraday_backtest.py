@@ -23,7 +23,13 @@ Money rules (Trading Expert spec):
 Rules: B0 (no trade), B1 (long all day), R1/R1h (opening range breakout), R2/R2b (intraday momentum),
 R3 (VWAP trend, ETF 5m/15m only), R4 (gap fade). Filter "F" skips F&O expiry days and RBI days.
 
+1-minute data (minutes=1): the same rules plus M1 (5-minute opening range breakout, 10x risk target),
+M2 (VWAP trend, max 2 entries, signals 09:30-14:30) and M3 (= R4 gap fade, stops checked every minute).
+Yahoo 1m data has missing minutes; nothing is forward-filled. A fill that should happen on a missing
+minute uses the next bar that exists, and those fills are counted.
+
 Usage:  python research/intraday_backtest.py [--data research/intraday/data] [--out research/intraday]
+                                             [--intervals 1m,5m,15m,60m]
 """
 import argparse
 import math
@@ -50,6 +56,15 @@ VWAP_MAX_ENTRIES = 3
 
 PAIRS = {"NIFTYBEES": "NSEI", "BANKBEES": "NSEBANK"}      # ETF -> index it tracks
 INTERVALS = {"5m": 5, "15m": 15, "60m": 60}
+ALL_INTERVALS = {"1m": 1, **INTERVALS}
+
+# 1-minute settings (Trading Expert spec)
+M1_TARGET_R = 10.0              # M1 target = entry +/- 10 x risk (Zarattini & Aziz 2023)
+M2_MAX_ENTRIES = 2
+SLIPPAGE_STRESS = 0.0005        # 0.05% per side, reported as extra 1m rows
+# Filter F for the 1m window (Dec 2026): expiries 1/8/15/22/29, RBI 4th, post-Fed 10th, thin pre-holiday 24th.
+SKIP_1M = {date(2026, 12, 1), date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22), date(2026, 12, 29),
+           date(2026, 12, 4), date(2026, 12, 10), date(2026, 12, 24)}
 FLAT_TIME = time(15, 15)
 
 # F&O expiry days in the 60-day window (from the Market Strategist).
@@ -84,6 +99,21 @@ class Session:
         hit = np.flatnonzero(self.bars["t"].to_numpy() == pd.Timestamp(hhmm).time())
         return int(hit[0]) if len(hit) else None
 
+    def at_or_after(self, hhmm: str) -> Optional[int]:
+        """Row of the first bar starting at or after hh:mm (a fill on a missing minute uses the next bar)."""
+        hit = np.flatnonzero(self.bars["t"].to_numpy() >= pd.Timestamp(hhmm).time())
+        return int(hit[0]) if len(hit) else None
+
+    def at_or_before(self, hhmm: str) -> Optional[int]:
+        """Row of the last bar starting at or before hh:mm (the latest close known at that moment)."""
+        hit = np.flatnonzero(self.bars["t"].to_numpy() <= pd.Timestamp(hhmm).time())
+        return int(hit[-1]) if len(hit) else None
+
+    def after_gap(self, minutes: int) -> np.ndarray:
+        """True for bars that follow a missing bar (more than `minutes` after the previous bar)."""
+        mins = np.array([t.hour * 60 + t.minute for t in self.bars["t"]])
+        return np.r_[False, np.diff(mins) > minutes]
+
 
 def load_csv(path: str) -> pd.DataFrame:
     df = pd.read_csv(path, parse_dates=["time_ist"])
@@ -108,6 +138,11 @@ def clean_sessions(df: pd.DataFrame, minutes: int, log: Optional[list] = None) -
     for ts in t[~on_grid]:
         log.append(f"dropped off-grid bar {ts}")
     df = df[on_grid].copy()
+    if minutes == 1:                     # 1m: Yahoo sometimes adds a 15:30 closing bar; keep 09:15-15:29
+        late = df["time_ist"].dt.time >= time(15, 30)
+        for ts in df["time_ist"][late]:
+            log.append(f"dropped bar at/after 15:30: {ts}")
+        df = df[~late]
     df["day"] = df["time_ist"].dt.date
     groups = {d: g for d, g in df.groupby("day")}
     usual = float(np.median([len(g) for g in groups.values()])) if groups else 0.0
@@ -184,7 +219,7 @@ def flat_point(s: Session, minutes: int):
     if minutes == 60:
         i = s.at("14:15")
         return (i, "close") if i is not None else None
-    i = s.at("15:15")
+    i = s.at("15:15") if minutes != 1 else s.at_or_after("15:15")      # 1m: missing 15:15 -> next bar
     if i is not None:
         return (i, "open")
     before = np.flatnonzero(s.bars["t"].to_numpy() < FLAT_TIME)     # 15:15 bar missing: last close before
@@ -204,6 +239,9 @@ def simulate_day(s: Session, intents: list, capital: float, fractional: bool = F
     Trades run one after another (each intent starts at or after the previous one ends). The daily
     loss stop is checked against every bar's worst price; once hit, the rest of the day is skipped."""
     o, h, l, c = (s.bars[k].to_numpy() for k in ("open", "high", "low", "close"))
+    mins = np.array([t.hour * 60 + t.minute for t in s.bars["t"]])
+    step = int(np.median(np.diff(mins))) if len(mins) > 1 else 1      # bar size, robust to missing bars
+    gap_bar = s.after_gap(max(step, 1))       # only used to count fills on 'next existing bar'
     sod, realised, trades = capital, 0.0, []
     for it in intents:
         side = it.side
@@ -252,7 +290,9 @@ def simulate_day(s: Session, intents: list, capital: float, fractional: bool = F
                        "exit_time": s.bars["t"].iloc[out_i], "qty": qty,
                        "entry": fill_in, "exit": fill_out, "notional": qty * fill_in,
                        "fees": cost_in + cost_out, "slippage": slip * qty * (raw_in + raw_out),
-                       "net": net, "net_pct": net / (qty * fill_in), "reason": reason})
+                       "net": net, "net_pct": net / (qty * fill_in), "reason": reason,
+                       "gross_pct": side * (raw_out - raw_in) / raw_in,          # before fees and slippage
+                       "fills_after_gap": int(gap_bar[it.entry_i]) + int(gap_bar[out_i])})
         if reason == "day_loss_stop" or realised <= -day_stop * sod:
             break
     return trades, capital
@@ -279,7 +319,10 @@ def rule_orb(s: Session, minutes: int) -> list:
     """R1 (5m/15m): opening range = 09:15-09:30 (three 5m bars or one 15m bar), enter at the 09:30 open.
     R1h (60m): the range is the 09:15-10:15 bar, enter at the 10:15 open.
     Range close above range open by >=0.05% -> long, below by >=0.05% -> short.
-    Stop at the opposite end of the range. Exit 15:15. One trade per day."""
+    Stop at the opposite end of the range. Exit 15:15. One trade per day.
+    1m: range = the 09:15-09:29 bars, enter at the 09:30 open (see _orb_1m)."""
+    if minutes == 1:
+        return _orb_1m(s, "09:29", "09:30")
     last_range_bar = {5: "09:25", 15: "09:15", 60: "09:15"}[minutes]
     entry_bar = {5: "09:30", 15: "09:30", 60: "10:15"}[minutes]
     first, last, entry, fp = s.at("09:15"), s.at(last_range_bar), s.at(entry_bar), flat_point(s, minutes)
@@ -296,8 +339,45 @@ def rule_orb(s: Session, minutes: int) -> list:
     return []
 
 
+def _orb_1m(s: Session, range_end: str, entry_bar: str, target_r: Optional[float] = None) -> list:
+    """Opening range breakout on 1m bars. The range is every bar from 09:15 to `range_end` (bar start
+    times): open of 09:15, close of the last range bar, high/low over all of them. The 09:15 bar must
+    exist; a missing minute inside the range just isn't there (no forward fill). Entry at the open of
+    `entry_bar`, or of the next bar that exists. Stop at the other end of the range. With `target_r`,
+    target = entry +/- target_r x risk, risk = |entry open - stop|; if the entry bar opens at or
+    beyond the stop there is no risk to measure and no trade."""
+    first, last, entry, fp = s.at("09:15"), s.at_or_before(range_end), s.at_or_after(entry_bar), flat_point(s, 1)
+    if None in (first, last, entry, fp) or not _opens_before_flat(entry, fp) or entry != last + 1:
+        return []
+    rng = s.bars.iloc[first:last + 1]
+    move = rng["close"].iloc[-1] / rng["open"].iloc[0] - 1
+    if abs(move) < ORB_MIN_MOVE:
+        return []
+    side = 1 if move > 0 else -1
+    stop = float(rng["low"].min()) if side > 0 else float(rng["high"].max())
+    if target_r is None:
+        return [Intent(side, entry, *fp, stop=stop)]
+    entry_px = float(s.bars["open"].iloc[entry])          # known at the moment of the fill
+    risk = side * (entry_px - stop)
+    if risk <= 0:
+        return []
+    return [Intent(side, entry, *fp, stop=stop, target=entry_px + side * target_r * risk)]
+
+
+def rule_m1(s: Session, minutes: int) -> list:
+    """M1 (1m only): 5-minute opening range (09:15-09:19 bars), close vs open >= 0.05% -> long/short at the
+    09:20 open, stop at the other end of the range, target 10x risk, else exit 15:15. One trade per day.
+    Source: Zarattini & Aziz (2023)."""
+    if minutes != 1:
+        return []
+    return _orb_1m(s, "09:19", "09:20", target_r=M1_TARGET_R)
+
+
 def _momentum(s: Session, minutes: int, signal_bar: str, entry_bar: str) -> list:
-    sig, entry, fp = s.at(signal_bar), s.at(entry_bar), flat_point(s, minutes)
+    if minutes == 1:     # latest close known at the signal time; fill at the next bar that exists
+        sig, entry, fp = s.at_or_before(signal_bar), s.at_or_after(entry_bar), flat_point(s, minutes)
+    else:
+        sig, entry, fp = s.at(signal_bar), s.at(entry_bar), flat_point(s, minutes)
     if (None in (sig, entry, fp) or not np.isfinite(s.prev_close) or entry <= sig
             or not _opens_before_flat(entry, fp)):
         return []
@@ -309,13 +389,13 @@ def _momentum(s: Session, minutes: int, signal_bar: str, entry_bar: str) -> list
 
 def rule_r2(s: Session, minutes: int) -> list:
     """R2: sign of (previous close -> close of the bar ending 10:15); enter 14:15 open, exit 15:15."""
-    signal_bar = {5: "10:10", 15: "10:00", 60: "09:15"}[minutes]
+    signal_bar = {1: "10:14", 5: "10:10", 15: "10:00", 60: "09:15"}[minutes]
     return _momentum(s, minutes, signal_bar, "14:15")
 
 
 def rule_r2b(s: Session, minutes: int) -> list:
     """R2b (5m/15m): sign of (previous close -> close of the bar ending 09:45); enter 14:45, exit 15:15."""
-    signal_bar = {5: "09:40", 15: "09:30"}[minutes]
+    signal_bar = {1: "09:44", 5: "09:40", 15: "09:30"}[minutes]
     return _momentum(s, minutes, signal_bar, "14:45")
 
 
@@ -355,15 +435,32 @@ def vwap_positions(bars: pd.DataFrame, first_signal: int, last_signal: int,
 
 
 def rule_vwap(s: Session, minutes: int) -> list:
-    """R3 (ETF, 5m/15m): follow price vs session VWAP from the bar ending 09:30, max 3 entries, exit 15:15."""
-    first = s.at({5: "09:25", 15: "09:15"}[minutes])
+    """R3 (ETF, 1m/5m/15m): follow price vs session VWAP from the bar ending 09:30, max 3 entries, exit 15:15."""
+    first = s.at_or_before("09:29") if minutes == 1 else s.at({5: "09:25", 15: "09:15"}[minutes])
+    return _vwap_intents(s, minutes, first, None, VWAP_MAX_ENTRIES)
+
+
+def rule_m2(s: Session, minutes: int) -> list:
+    """M2 (ETF, 1m only): VWAP trend with signals only on 1m closes from 09:30 to 14:30 (bars starting
+    09:29 .. 14:29), acted on at the next bar's open; max 2 entries (a flip counts; after the 2nd position
+    closes stay flat); exit 15:15."""
+    if minutes != 1:
+        return []
+    first, last = s.at_or_before("09:29"), s.at_or_before("14:29")
+    if first is None or last is None:
+        return []
+    return _vwap_intents(s, minutes, first, last, M2_MAX_ENTRIES)
+
+
+def _vwap_intents(s: Session, minutes: int, first, last_signal, max_entries: int) -> list:
     fp = flat_point(s, minutes)
     if first is None or fp is None or s.bars["volume"].sum() <= 0:
         return []
     flat_i, flat_at = fp
     # a signal at bar k is acted on at bar k+1's open, which must be before the 15:15 flat
-    last_signal = flat_i - 2 if flat_at == "open" else flat_i - 1
-    pos = vwap_positions(s.bars, first, last_signal) + [0]
+    flat_limit = flat_i - 2 if flat_at == "open" else flat_i - 1
+    last_signal = flat_limit if last_signal is None else min(last_signal, flat_limit)
+    pos = vwap_positions(s.bars, first, last_signal, max_entries) + [0]
     intents, k = [], first + 1
     while k <= flat_i:
         if pos[k] != 0 and pos[k] != pos[k - 1]:            # a position starts at bar k's open
@@ -403,10 +500,12 @@ def rule_none(s, minutes):
 
 
 RULES = {"B0": rule_none, "B1": rule_b1, "R1": rule_orb, "R2": rule_r2, "R2b": rule_r2b,
-         "R3": rule_vwap, "R4": rule_gap_fade}
+         "R3": rule_vwap, "R4": rule_gap_fade, "M1": rule_m1, "M2": rule_m2}
 
 
 def rules_for(minutes: int, is_etf: bool) -> list:
+    if minutes == 1:      # M3 = R4 on 1m bars (labelled "R4/M3" in the report)
+        return ["B1", "R1", "R2", "R2b"] + (["R3"] if is_etf else []) + ["R4", "M1"] + (["M2"] if is_etf else [])
     if minutes == 60:
         return ["B0", "B1", "R1h", "R2", "R4"]
     out = ["B0", "B1", "R1", "R2", "R2b"] + (["R3"] if is_etf else []) + ["R4"]
@@ -418,14 +517,18 @@ def rule_fn(name):
 
 
 # ---------------------------------------------------------------- backtest + statistics
-def backtest(sessions: list, rule: str, minutes: int, fractional: bool, skip: set = frozenset()):
-    """Run a rule over all sessions. Returns (trades DataFrame, daily DataFrame)."""
+def backtest(sessions: list, rule: str, minutes: int, fractional: bool, skip: set = frozenset(),
+             slip: float = SLIPPAGE, long_only: bool = False):
+    """Run a rule over all sessions. Returns (trades DataFrame, daily DataFrame).
+    long_only: the rule's short trades are ignored (we stay flat instead); its long trades are unchanged."""
     capital, all_trades, days = START_CAPITAL, [], []
     fn = rule_fn(rule)
     for s in sessions:
         sod = capital
         intents = [] if s.day in skip else fn(s, minutes)
-        trades, capital = simulate_day(s, intents, capital, fractional)
+        if long_only:
+            intents = [it for it in intents if it.side > 0]
+        trades, capital = simulate_day(s, intents, capital, fractional, slip=slip)
         all_trades += trades
         days.append({"day": s.day, "sod": sod, "eod": capital, "pnl": capital - sod})
     return pd.DataFrame(all_trades), pd.DataFrame(days)
@@ -453,6 +556,11 @@ def stats(trades: pd.DataFrame, daily: pd.DataFrame, annualise: bool) -> dict:
            "costs_Rs": round(float(trades["fees"].sum() + trades["slippage"].sum()), 1) if n else 0.0,
            "net_ex_best2_Rs": round(pnl - best2, 1),
            "sessions": len(daily)}
+    best = float(daily["pnl"].max()) if len(daily) else 0.0
+    out["avg_gross_%_trade"] = round(100 * trades["gross_pct"].mean(), 3) if n else np.nan
+    # share of the total net profit made on the single best day (only meaningful when net > 0)
+    out["best_day_share_%"] = round(100 * best / pnl, 1) if pnl > 0 else np.nan
+    out["fills_after_gap"] = int(trades["fills_after_gap"].sum()) if n else 0
     if annualise and len(daily):
         growth = equity[-1] / START_CAPITAL
         out["annual_%"] = round(100 * (growth ** (252 / len(daily)) - 1), 2) if growth > 0 else -100.0
@@ -478,10 +586,77 @@ def period_split(daily: pd.DataFrame, trades: pd.DataFrame, index_sessions: list
     return rows
 
 
+# ---------------------------------------------------------------- 1-minute run
+def missing_minutes(sessions: list) -> int:
+    """Minutes between 09:15 and 15:29 with no bar, summed over sessions (nothing is forward-filled)."""
+    return sum(375 - len(s.bars) for s in sessions)
+
+
+def buy_and_hold_pct(sessions: list) -> float:
+    """First session's 09:15 open to last session's last close, % (delivery costs ignored)."""
+    if not sessions:
+        return float("nan")
+    return round(100 * (sessions[-1].bars["close"].iloc[-1] / sessions[0].bars["open"].iloc[0] - 1), 2)
+
+
+def rows_1m(sessions: list, sym: str, is_etf: bool, skip: set = frozenset(SKIP_1M)) -> list:
+    """All 1m result rows for one instrument: every rule x filter (-, F) at 0.02% slippage; for the ETF also
+    the 0.05% slippage stress rows and long-only rows (B1 is long-only already, so no long-only row)."""
+    variants = [(SLIPPAGE, False)]
+    if is_etf:
+        variants += [(SLIPPAGE_STRESS, False), (SLIPPAGE, True)]
+    rows = []
+    for rule in rules_for(1, is_etf):
+        for slip, long_only in variants:
+            if long_only and rule == "B1":
+                continue
+            for filt in ("-", "F"):
+                trades, daily = backtest(sessions, rule, 1, fractional=not is_etf,
+                                         skip=skip if filt == "F" else frozenset(), slip=slip,
+                                         long_only=long_only)
+                row = {"instrument": sym, "kind": "ETF" if is_etf else "index check", "interval": "1m",
+                       "rule": "R4/M3" if rule == "R4" else rule, "filter": filt,
+                       "slip_%": round(100 * slip, 2), "long_only": "yes" if long_only else "no",
+                       "from": sessions[0].day if sessions else None,
+                       "to": sessions[-1].day if sessions else None}
+                row.update(stats(trades, daily, annualise=False))
+                rows.append(row)
+    return rows
+
+
 # ---------------------------------------------------------------- main
-def run(data_dir: str, out_dir: str):
+def run(data_dir: str, out_dir: str, intervals=None):
+    """Backtest the requested intervals (default: all). results.csv keeps the rows of intervals that were
+    not run; report.md is rewritten for 5m/15m/60m only if one of them ran, and the '1-minute data'
+    section is replaced in place (other sections, including hand-written ones, are kept)."""
+    intervals = list(intervals or ALL_INTERVALS)
     data_log, results, regimes, index_sessions = [], [], [], {}
+    log_1m, bh_1m = [], []
+    if "1m" in intervals:
+        for etf, idx in PAIRS.items():
+            for sym, is_etf in ((etf, True), (idx, False)):
+                path = os.path.join(data_dir, f"{sym}_1m.csv")
+                if not os.path.exists(path):
+                    log_1m.append(f"{sym} 1m: file missing, skipped")
+                    continue
+                log = []
+                sessions = clean_sessions(load_csv(path), 1, log)
+                log_1m += [f"{sym} 1m: {m}" for m in log]
+                rows = rows_1m(sessions, sym, is_etf)
+                gap_fills = sum(r["fills_after_gap"] for r in rows
+                                if r["slip_%"] == round(100 * SLIPPAGE, 2) and r["long_only"] == "no"
+                                and r["filter"] == "-")
+                log_1m.append(f"{sym} 1m: {len(sessions)} sessions, {missing_minutes(sessions)} missing minutes "
+                              f"(09:15-15:29, not forward-filled); {gap_fills} fills used the next existing bar "
+                              "(all rules, 0.02% slippage, no filter)")
+                bh_1m.append({"instrument": sym, "kind": "ETF" if is_etf else "index check",
+                              "from": sessions[0].day if sessions else None,
+                              "to": sessions[-1].day if sessions else None,
+                              "buy_hold_%": buy_and_hold_pct(sessions)})
+                results += rows
     for interval, minutes in INTERVALS.items():
+        if interval not in intervals:
+            continue
         for etf, idx in PAIRS.items():
             for sym, is_etf in ((etf, True), (idx, False)):
                 path = os.path.join(data_dir, f"{sym}_{interval}.csv")
@@ -514,9 +689,25 @@ def run(data_dir: str, out_dir: str):
     res = pd.DataFrame(results)
     reg = pd.DataFrame(regime_rows)
     os.makedirs(out_dir, exist_ok=True)
-    res.to_csv(os.path.join(out_dir, "results.csv"), index=False)
-    write_report(res, reg, data_log, os.path.join(out_dir, "report.md"))
-    return res, reg, data_log
+    csv_path, md_path = os.path.join(out_dir, "results.csv"), os.path.join(out_dir, "report.md")
+    merged = res
+    if os.path.exists(csv_path):                 # keep rows of intervals not run this time
+        old = pd.read_csv(csv_path)
+        old = old[~old["interval"].isin(intervals)]
+        merged = pd.concat([res, old], ignore_index=True) if len(old) else res
+        order = {k: i for i, k in enumerate(ALL_INTERVALS)}
+        merged = merged.sort_values("interval", key=lambda c: c.map(order), kind="stable")
+    lead = ["instrument", "kind", "interval", "rule", "filter", "slip_%", "long_only"]
+    merged = merged[[c for c in lead if c in merged] + [c for c in merged.columns if c not in lead]]
+    merged.to_csv(csv_path, index=False)
+    old_1m = _read_section(md_path, SECTION_1M) if os.path.exists(md_path) else None
+    if any(i in intervals for i in INTERVALS):
+        write_report(res, reg, data_log, md_path)
+    section = (report_1m(res[res["interval"] == "1m"], pd.DataFrame(bh_1m), log_1m)
+               if "1m" in intervals else old_1m)
+    if section:
+        splice_section(md_path, SECTION_1M, section)
+    return res, reg, data_log + log_1m
 
 
 def _md(df: pd.DataFrame) -> str:
@@ -526,6 +717,75 @@ def _md(df: pd.DataFrame) -> str:
         lines.append("| " + " | ".join("" if (isinstance(v, float) and np.isnan(v)) else str(v)
                                        for v in r) + " |")
     return "\n".join(lines)
+
+
+SECTION_1M = "## 1-minute data (Dec 2026)"
+
+
+def _read_section(path: str, title: str) -> Optional[str]:
+    lines = open(path).read().split("\n")
+    if title not in lines:
+        return None
+    a = lines.index(title)
+    b = next((k for k in range(a + 1, len(lines)) if lines[k].startswith("## ")), len(lines))
+    return "\n".join(lines[a:b]).rstrip("\n") + "\n"
+
+
+def splice_section(path: str, title: str, text: str):
+    """Put `text` (which starts with the `title` line) in report.md: replace the old section of that title,
+    or insert it before the first '## ' section. Everything else in the file is kept as is."""
+    lines = open(path).read().split("\n") if os.path.exists(path) else ["# Intraday (MIS) backtest", ""]
+    if title in lines:
+        a = lines.index(title)
+        b = next((k for k in range(a + 1, len(lines)) if lines[k].startswith("## ")), len(lines))
+    else:
+        a = b = next((k for k in range(len(lines)) if lines[k].startswith("## ")), len(lines))
+    new = lines[:a] + text.rstrip("\n").split("\n") + [""] + lines[b:]
+    with open(path, "w") as f:
+        f.write("\n".join(new))
+
+
+def report_1m(res: pd.DataFrame, bh: pd.DataFrame, log: list) -> str:
+    cols = ["instrument", "rule", "slip_%", "long_only", "filter", "trades", "win_%", "net_%",
+            "avg_gross_%_trade", "avg_%_trade", "profit_factor", "max_dd_%", "worst_day_%", "best_day_%",
+            "best_day_share_%", "fills_after_gap"]
+    sessions = int(res["sessions"].max()) if len(res) else 0
+    skip = ", ".join(d.strftime("%d") for d in sorted(SKIP_1M))
+    parts = [SECTION_1M + "\n",
+             f"{res['from'].min()} to {res['to'].max()}, {sessions} sessions of Yahoo 1-minute candles. "
+             "**About 20 sessions is far too few to show an edge; read these as a sanity check only.**\n",
+             "- Same engine and money rules as below (Rs 10,000, 50% per trade, next-bar-open fills, stop "
+             "first if stop and target share a bar, flat at the 15:15 open, 2% daily loss stop, Zerodha "
+             "intraday costs).",
+             "- Rules: B1, R1 (09:15-09:29 range, enter 09:30), R2 (close of the 10:14 bar, enter 14:15), R2b "
+             "(close of the 09:44 bar, enter 14:45), R3 VWAP (from the 09:29 bar's close, max 3 entries, ETF "
+             "only), R4/M3 (gap fade, enter at the 09:16 open, stop/target checked every minute), "
+             "M1 (09:15-09:19 range, >=0.05% open-to-close move, enter 09:20, stop at the other end of the "
+             "range, target 10x risk; no trade if 09:20 opens beyond the stop), M2 (VWAP trend on closes "
+             "of the 09:29..14:29 bars i.e. 09:30-14:30, max 2 entries, ETF only).",
+             "- slip_% 0.02 is the base case; 0.05 is a stress test. long_only = yes: the rule's short trades "
+             "are ignored (flat instead), entries are otherwise unchanged (the entry cap still counts the "
+             "skipped shorts).",
+             f"- Filter F (this window): skip Dec {skip} 2026 (expiries 1/8/15/22/29, RBI 4, post-Fed 10, "
+             "thin pre-holiday 24).",
+             "- avg_gross_%_trade is the raw price move per trade before fees and slippage; avg_%_trade is "
+             "after all costs. best_day_share_% = best day's P&L / total net P&L (blank when net <= 0). "
+             "fills_after_gap = entries/exits that landed on the next existing bar because a minute was "
+             "missing.",
+             "- Run with `--intervals 1m`: only this section and the 1m rows of results.csv are replaced; the "
+             "5m/15m/60m sections below are left as they were (re-running them on refreshed data changes their "
+             "numbers).\n"]
+    for kind, label in (("ETF", "ETF (tradable)"), ("index check", "Index check (signal idea only)")):
+        sub = res[res["kind"] == kind]
+        if len(sub):
+            parts.append(f"### {label}\n")
+            parts.append(_md(sub[cols]) + "\n")
+    if len(bh):
+        parts.append("### Buy & hold over the same window (first 09:15 open to last close, costs ignored)\n")
+        parts.append(_md(bh) + "\n")
+    parts.append("### 1m data notes\n")
+    parts += [f"- {m}" for m in log]
+    return "\n".join(parts) + "\n"
 
 
 def write_report(res, reg, data_log, path):
@@ -554,7 +814,7 @@ def write_report(res, reg, data_log, path):
         "- R4 is skipped when the gap has already closed by the entry bar's open (nothing to fade).\n",
     ]
     for interval in INTERVALS:
-        sub = res[res["interval"] == interval]
+        sub = res[res["interval"] == interval] if len(res) else res
         if not len(sub):
             continue
         cols = main_cols + (["annual_%"] if interval == "60m" else [])
@@ -580,11 +840,18 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--data", default=os.path.join(here, "intraday", "data"))
     p.add_argument("--out", default=os.path.join(here, "intraday"))
+    p.add_argument("--intervals", default=",".join(ALL_INTERVALS),
+                   help="comma list of 1m,5m,15m,60m (default all). Rows/sections of intervals not run are kept.")
     a = p.parse_args(argv)
-    res, reg, log = run(a.data, a.out)
+    intervals = [x.strip() for x in a.intervals.split(",") if x.strip()]
+    bad = [x for x in intervals if x not in ALL_INTERVALS]
+    if bad:
+        p.error(f"unknown interval(s): {bad}")
+    res, reg, log = run(a.data, a.out, intervals)
     pd.set_option("display.width", 250, "display.max_columns", 30, "display.max_rows", 500)
-    cols = ["instrument", "interval", "rule", "filter", "trades", "win_%", "net_%", "avg_%_trade",
-            "profit_factor", "max_dd_%", "net_ex_best2_Rs", "annual_%"]
+    cols = ["instrument", "interval", "rule", "slip_%", "long_only", "filter", "trades", "win_%", "net_%",
+            "avg_gross_%_trade", "avg_%_trade", "profit_factor", "worst_day_%", "best_day_share_%",
+            "max_dd_%", "net_ex_best2_Rs", "annual_%"]
     print(res[[c for c in cols if c in res.columns]].to_string(index=False))
     print(f"\nRound trip cost at Rs 5,000: Rs {round_trip_cost(5000):.2f}. "
           f"Report: {os.path.join(a.out, 'report.md')}")

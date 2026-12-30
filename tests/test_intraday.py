@@ -224,3 +224,223 @@ def test_expiry_and_rbi_filter_days():
     assert date(2025, 9, 2) in exp and date(2025, 9, 8) in exp     # Tuesdays after; Monday when Tue is shut
     assert date(2026, 11, 9) in exp and date(2026, 11, 10) not in exp   # explicit window list
     assert date(2026, 12, 4) in ib.skip_days(days)
+
+
+# ---------------------------------------------------------------- 1-minute rules
+def _drop(s, *hhmm):
+    """Remove bars (a Yahoo 'missing minute'); nothing is forward-filled."""
+    keep = ~s.bars["t"].isin([pd.Timestamp(x).time() for x in hhmm])
+    return ib.Session(s.day, s.bars[keep].reset_index(drop=True), s.prev_close)
+
+
+def _orb5_overrides(up=True):
+    if up:
+        return {"09:15": (100, 100.1, 99.9, 100.05), "09:17": (100.05, 100.2, 99.8, 100.1),
+                "09:19": (100.1, 100.15, 100.0, 100.1), "09:20": (100.1, 100.1, 100.1, 100.1)}
+    return {"09:15": (100, 100.1, 99.9, 99.95), "09:18": (99.95, 100.3, 99.9, 99.92),
+            "09:19": (99.92, 99.95, 99.9, 99.9), "09:20": (99.9, 99.9, 99.9, 99.9)}
+
+
+def test_m1_range_is_0915_to_0919_and_enters_0920_with_10x_target():
+    s = make_session(1, price=100.1, overrides=_orb5_overrides(up=True))
+    [it] = ib.rule_m1(s, 1)
+    assert it.side == 1 and s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "09:20"
+    assert it.stop == 99.8                                            # low over 09:15..09:19
+    assert it.target == pytest.approx(100.1 + 10 * (100.1 - 99.8))   # entry + 10 x risk = 103.1
+    assert ib.rule_m1(s, 5) == []                                     # 1m only
+    s_dn = make_session(1, price=99.9, overrides=_orb5_overrides(up=False))
+    [it] = ib.rule_m1(s_dn, 1)
+    assert it.side == -1 and it.stop == 100.3 and it.target == pytest.approx(99.9 - 10 * 0.4)
+
+
+def test_m1_needs_005pct_move_and_skips_when_entry_opens_beyond_stop():
+    flat = {"09:15": (100, 100.1, 99.9, 100.04)}                     # +0.04% < 0.05%
+    assert ib.rule_m1(make_session(1, overrides=flat), 1) == []
+    ov = _orb5_overrides(up=True)
+    ov["09:20"] = (99.7, 99.7, 99.7, 99.7)                            # opens below the 99.8 stop
+    assert ib.rule_m1(make_session(1, price=99.7, overrides=ov), 1) == []
+
+
+def test_m1_stop_checked_every_minute_and_target_fill():
+    ov = _orb5_overrides(up=True)
+    ov["11:03"] = (100.0, 100.0, 99.7, 99.75)                         # one 1m bar trades through 99.8
+    s = make_session(1, price=100.1, overrides=ov)
+    trades, _ = ib.simulate_day(s, ib.rule_m1(s, 1), 10_000.0)
+    assert trades[0]["reason"] == "stop" and str(trades[0]["exit_time"]) == "11:03:00"
+    assert trades[0]["exit"] == pytest.approx(99.8 * (1 - ib.SLIPPAGE))
+    ov = _orb5_overrides(up=True)
+    ov["13:00"] = (103.0, 103.5, 103.0, 103.4)                        # reaches the 103.1 target
+    s = make_session(1, price=100.1, overrides=ov)
+    trades, _ = ib.simulate_day(s, ib.rule_m1(s, 1), 10_000.0)
+    assert trades[0]["reason"] == "target" and trades[0]["exit"] == pytest.approx(103.1 * (1 - ib.SLIPPAGE))
+
+
+def test_r1_on_1m_uses_15_minute_range_and_0930_entry():
+    ov = {"09:15": (100, 100.2, 99.9, 100.1), "09:22": (100.1, 100.4, 99.6, 100.2),
+          "09:29": (100.2, 100.3, 100.1, 100.3), "09:30": (100.3,) * 4}
+    s = make_session(1, price=100.3, overrides=ov)
+    [it] = ib.rule_orb(s, 1)
+    assert it.side == 1 and it.stop == 99.6 and s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "09:30"
+
+
+def test_1m_signal_bars_map_to_bar_start_times():
+    s = make_session(1, overrides={"10:14": (100, 100.5, 100, 100.4)}, prev_close=100.0)
+    [it] = ib.rule_r2(s, 1)                       # "bar ending 10:15" = the bar starting 10:14
+    assert it.side == 1 and s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "14:15"
+    s = make_session(1, overrides={"10:15": (100, 100.5, 100, 100.4)}, prev_close=100.0)
+    assert ib.rule_r2(s, 1) == []                 # the 10:15 bar closes too late for the signal
+    s = make_session(1, overrides={"09:44": (100, 99.5, 99.5, 99.5)}, prev_close=100.0)
+    [it] = ib.rule_r2b(s, 1)
+    assert it.side == -1 and s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "14:45"
+
+
+def _zigzag_1m(n=375):
+    ov = {}
+    for k, t in enumerate(pd.date_range("2026-11-02 09:15", periods=n, freq="1min")):
+        p = 101.0 if k % 2 == 0 else 99.0
+        ov[t.strftime("%H:%M")] = (p, p, p, p)
+    return ov
+
+
+def test_m2_caps_at_two_entries_then_stays_flat():
+    s = make_session(1, overrides=_zigzag_1m())
+    intents = ib.rule_m2(s, 1)
+    assert len(intents) == 2
+    assert s.bars["t"].iloc[intents[0].entry_i].strftime("%H:%M") == "09:30"   # first signal: 09:29 bar close
+    trades, _ = ib.simulate_day(s, intents, 10_000.0)
+    assert len(trades) == 2 and trades[1]["exit_time"] < pd.Timestamp("09:40").time()
+    assert ib.rule_m2(s, 5) == []
+
+
+def test_m2_ignores_signals_after_1430():
+    def ramp_from(hhmm):
+        ov = {}
+        start = pd.Timestamp(f"2026-11-02 {hhmm}")
+        for t in pd.date_range(start, "2026-11-02 15:29", freq="1min"):
+            ov[t.strftime("%H:%M")] = (101.0,) * 4
+        return ov
+    # flat at 100 (close == VWAP, no signal) until the jump bar, then 101 above VWAP
+    s = make_session(1, overrides=ramp_from("14:29"))
+    [it] = ib.rule_m2(s, 1)                      # 14:29 bar closes at 14:30 -> allowed, enter 14:30
+    assert it.side == 1 and s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "14:30"
+    assert ib.rule_m2(make_session(1, overrides=ramp_from("14:30")), 1) == []    # closes 14:31 -> too late
+    assert ib.rule_vwap(make_session(1, overrides=ramp_from("14:30")), 1) != []  # R3 has no 14:30 cutoff
+
+
+def test_missing_minute_fill_uses_next_existing_bar_and_is_counted():
+    ov = {"09:15": (100, 100.2, 99.9, 100.1), "09:22": (100.1, 100.4, 99.6, 100.2),
+          "09:29": (100.2, 100.3, 100.1, 100.3), "09:31": (100.4,) * 4, "15:16": (100.7,) * 4}
+    s = _drop(make_session(1, price=100.5, overrides=ov), "09:30", "15:15")
+    [it] = ib.rule_orb(s, 1)
+    assert s.bars["t"].iloc[it.entry_i].strftime("%H:%M") == "09:31"            # 09:30 missing -> 09:31 open
+    assert s.bars["t"].iloc[it.exit_i].strftime("%H:%M") == "15:16" and it.exit_at == "open"
+    trades, _ = ib.simulate_day(s, [it], 10_000.0)
+    t = trades[0]
+    assert t["entry"] == pytest.approx(100.4 * (1 + ib.SLIPPAGE))               # real next-bar price, no fill-in
+    assert t["exit"] == pytest.approx(100.7 * (1 - ib.SLIPPAGE)) and t["fills_after_gap"] == 2
+    full = make_session(1, price=100.5, overrides=ov)
+    trades, _ = ib.simulate_day(full, ib.rule_orb(full, 1), 10_000.0)
+    assert trades[0]["fills_after_gap"] == 0
+    assert ib.missing_minutes([s, full]) == 2
+
+
+def test_cleaning_1m_keeps_0915_to_1529_and_drops_1530_bar():
+    raw = _raw("2026-12-02", end="15:30", freq="1min")
+    log = []
+    [s] = ib.clean_sessions(raw, 1, log)
+    assert len(s.bars) == 375 and str(s.bars["t"].iloc[-1]) == "15:29:00" and "15:30" in "\n".join(log)
+
+
+def _one_m_sessions(n_days=4):
+    rng = np.random.default_rng(5)
+    out, prev = [], 100.0
+    for d in pd.bdate_range("2026-12-02", periods=n_days):
+        base = make_session(1, day=d.date(), prev_close=prev)
+        bars = base.bars.copy()
+        close = prev * 1.006 * np.exp(np.cumsum(rng.normal(0, 0.0008, len(bars))))
+        bars["open"] = np.r_[prev * 1.006, close[:-1]]
+        bars["close"] = close
+        bars["high"] = np.maximum(bars["open"], close) * 1.0003
+        bars["low"] = np.minimum(bars["open"], close) * 0.9997
+        out.append(ib.Session(d.date(), bars, prev))
+        prev = float(close[-1])
+    return out
+
+
+def test_slippage_stress_and_long_only_rows():
+    sessions = _one_m_sessions()
+    rows = pd.DataFrame(ib.rows_1m(sessions, "NIFTYBEES", True))
+    assert set(rows["slip_%"]) == {0.02, 0.05}
+    assert {"M1", "M2", "R3", "R4/M3"} <= set(rows["rule"])
+    assert not ((rows["rule"] == "B1") & (rows["long_only"] == "yes")).any()
+    key = ["rule", "filter", "long_only"]
+    base = rows[rows["slip_%"] == 0.02].set_index(key)
+    stress = rows[rows["slip_%"] == 0.05].set_index(key).reindex(base.index).dropna(subset=["trades"])
+    traded = stress[stress["trades"] > 0].index
+    assert len(traded)
+    assert (stress.loc[traded, "net_Rs"] < base.loc[traded, "net_Rs"]).all()     # more slippage, less profit
+    idx_rows = pd.DataFrame(ib.rows_1m(sessions, "NSEI", False))
+    assert set(idx_rows["slip_%"]) == {0.02} and "M2" not in set(idx_rows["rule"])
+    # direct check: 0.05% vs 0.02% per side on one trade at the same prices
+    s = make_session(1)
+    [a], _ = ib.simulate_day(s, [ib.Intent(+1, 0, s.at("15:15"))], 10_000.0, slip=0.0002)
+    [b], _ = ib.simulate_day(s, [ib.Intent(+1, 0, s.at("15:15"))], 10_000.0, slip=0.0005)
+    assert b["slippage"] == pytest.approx(a["slippage"] * 2.5 * b["qty"] / a["qty"], rel=1e-9)
+
+
+def test_long_only_drops_shorts():
+    s = make_session(1, price=99.9, overrides=_orb5_overrides(up=False))
+    t, _ = ib.backtest([s], "M1", 1, fractional=False)
+    t_lo, _ = ib.backtest([s], "M1", 1, fractional=False, long_only=True)
+    assert len(t) == 1 and t["side"].iloc[0] == -1 and len(t_lo) == 0
+
+
+def test_1m_filter_days_and_buy_and_hold():
+    assert {date(2026, 12, d) for d in (1, 4, 8, 10, 15, 22, 24, 29)} == ib.SKIP_1M
+    sessions = _one_m_sessions(2)
+    bh = ib.buy_and_hold_pct(sessions)
+    assert bh == pytest.approx(round(100 * (sessions[-1].bars["close"].iloc[-1] / sessions[0].bars["open"].iloc[0] - 1), 2))
+
+
+@pytest.mark.parametrize("rule", ["R1", "R2", "R2b", "R4", "M1", "B1"])
+def test_1m_rules_ignore_bars_after_the_entry(rule):
+    rng = np.random.default_rng(3)
+    base = make_session(1)
+    n = len(base.bars)
+    close = 100 * np.exp(np.cumsum(rng.normal(0, 0.0012, n)))
+    bars = base.bars.copy()
+    bars["open"] = np.r_[101.0, close[:-1]]
+    bars["close"] = close
+    bars["high"] = np.maximum(bars["open"], close) * 1.0005
+    bars["low"] = np.minimum(bars["open"], close) * 0.9995
+    if rule == "M1":                                  # make sure the 5-minute range gives a signal
+        bars.loc[4, "close"] = bars.loc[0, "open"] * 1.003
+        bars.loc[4, "high"] = max(bars.loc[4, "high"], bars.loc[4, "close"])
+        bars.loc[5, "open"] = bars.loc[4, "close"]
+    s = ib.Session(base.day, bars, 100.0)
+    intents = ib.rule_fn(rule)(s, 1)
+    assert intents, "test data should produce a trade"
+    entry = intents[0].entry_i
+    future = bars.copy()
+    future.loc[entry:, ["high", "low", "close"]] *= 1.05
+    future.loc[entry + 1:, "open"] *= 0.9
+    again = ib.rule_fn(rule)(ib.Session(base.day, future, 100.0), 1)
+    assert [(i.side, i.entry_i, i.stop, i.target) for i in again] == \
+           [(i.side, i.entry_i, i.stop, i.target) for i in intents]
+
+
+def test_m2_decision_uses_only_bars_up_to_signal():
+    rng = np.random.default_rng(4)
+    s = make_session(1)
+    bars = s.bars.copy()
+    close = 100 + np.cumsum(rng.normal(0, 0.05, len(bars)))
+    bars["open"], bars["close"] = np.r_[100.0, close[:-1]], close
+    bars["high"], bars["low"] = np.maximum(bars["open"], close) + 0.01, np.minimum(bars["open"], close) - 0.01
+    bars["volume"] = rng.integers(100, 1000, len(bars)).astype(float)
+    full = ib.rule_m2(ib.Session(s.day, bars, 100.0), 1)
+    assert full
+    k = full[0].entry_i                               # change everything from the first entry's bar on
+    future = bars.copy()
+    future.loc[k:, ["open", "high", "low", "close"]] *= 1.03
+    again = ib.rule_m2(ib.Session(s.day, future, 100.0), 1)
+    assert (again[0].side, again[0].entry_i) == (full[0].side, full[0].entry_i)

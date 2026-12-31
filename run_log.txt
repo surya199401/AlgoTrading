@@ -60,3 +60,7 @@
 2026-12-30 21:41:30Z  resumed: cash=7500.00 qty=0.039052
 ^NSEBANK: Yahoo daily series lacked 30 Dec; rebuilt from hourly candles (close can differ ~0.3% from the official NSE close)
 2026-12-30 21:41:30Z  bar 2026-12-30 00:00:00+00:00 close=62653.45 target=1 equity=9946.73
+2026-12-31 17:55:51Z  resumed: cash=7500.00 qty=0.097005
+2026-12-31 17:55:51Z  bar 2026-12-31 00:00:00+00:00 close=25309.90 target=1 equity=9955.18
+2026-12-31 17:55:51Z  resumed: cash=7500.00 qty=0.039052
+2026-12-31 17:55:52Z  bar 2026-12-31 00:00:00+00:00 close=62959.55 target=1 equity=9958.69

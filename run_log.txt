@@ -10333,3 +10333,12 @@
 == account: --strategy bear_ls_fg --interval 4h --market futures
 2027-01-02 08:45:14Z  resumed: cash=100.00 qty=0.000000
 2027-01-02 08:45:17Z  no new closed candle since 2027-01-02 04:00:00+00:00
+== account: --strategy trend --interval 4h
+2027-01-02 09:09:22Z  resumed: cash=100.00 qty=0.000000
+2027-01-02 09:09:23Z  no new closed candle since 2027-01-02 04:00:00+00:00
+== account: --strategy trend_ls_fg --interval 4h --market futures
+2027-01-02 09:09:23Z  resumed: cash=100.00 qty=0.000000
+2027-01-02 09:09:24Z  no new closed candle since 2027-01-02 04:00:00+00:00
+== account: --strategy bear_ls_fg --interval 4h --market futures
+2027-01-02 09:09:25Z  resumed: cash=100.00 qty=0.000000
+2027-01-02 09:09:28Z  no new closed candle since 2027-01-02 04:00:00+00:00
